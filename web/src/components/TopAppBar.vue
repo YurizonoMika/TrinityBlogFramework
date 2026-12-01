@@ -446,9 +446,6 @@ onUnmounted(() => {
 .search-trigger:hover {
   background: color-mix(in srgb, var(--md-on-surface) 8%, var(--md-surface-container-high));
 }
-.search-trigger:active {
-  transform: scale(0.98);
-}
 .search-label {
   flex: 1;
   text-align: left;

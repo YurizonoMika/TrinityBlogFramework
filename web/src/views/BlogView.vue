@@ -271,9 +271,6 @@ function statusLabel(s: Post['status']) {
   background: color-mix(in srgb, var(--md-on-surface) 4%, var(--card-bg));
   box-shadow: var(--md-elev-2);
 }
-.post-card:active {
-  transform: scale(0.99);
-}
 .post-card.hidden {
   opacity: 0.72;
 }

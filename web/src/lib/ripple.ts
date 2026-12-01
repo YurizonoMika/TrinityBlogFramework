@@ -11,6 +11,7 @@ const RIPPLE_TARGETS = [
   '.pref-row',
   '.type-option',
   '.palette-item',
+  '.search-trigger',
   '.nav a',
   '.mobile-nav a',
 ].join(', ')

@@ -45,7 +45,6 @@
   opacity: 0.12;
 }
 .btn:active {
-  transform: scale(0.96);
   border-radius: var(--btn-radius-pressed);
 }
 .btn:disabled {
@@ -125,7 +124,6 @@
 }
 .icon-btn:active {
   background: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
-  transform: scale(0.92);
   border-radius: var(--icon-btn-radius-pressed, var(--md-shape-md));
 }
 .icon-btn.filled {
@@ -178,7 +176,6 @@
   text-decoration: none;
 }
 .fab:active {
-  transform: scale(0.95);
   box-shadow: var(--md-elev-2);
   border-radius: var(--fab-radius-pressed, var(--md-shape-md));
 }
@@ -402,9 +399,6 @@
 .chip:hover {
   background: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
 }
-.chip:active {
-  transform: scale(0.96);
-}
 .chip.active,
 .chip.selected {
   background: var(--md-secondary-container);
@@ -418,9 +412,6 @@
 }
 .chip.static:hover {
   background: transparent;
-}
-.chip.static:active {
-  transform: none;
 }
 
 /* ---------- segmented (M3 Expressive connected button group) ---------- */
@@ -454,9 +445,6 @@
 }
 .segmented button:hover {
   background: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
-}
-.segmented button:active {
-  transform: scale(0.96);
 }
 .segmented button.active {
   background: var(--md-secondary-container);

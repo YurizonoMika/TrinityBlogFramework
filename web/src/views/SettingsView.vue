@@ -3673,9 +3673,6 @@ code.preview-val {
   border-color: var(--md-primary);
   box-shadow: var(--md-elev-1);
 }
-.pref-row:active {
-  transform: scale(0.992);
-}
 .pref-icon {
   width: 40px;
   height: 40px;

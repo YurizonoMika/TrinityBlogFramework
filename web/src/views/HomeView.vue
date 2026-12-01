@@ -635,9 +635,6 @@ function toggleProvider(p: string) {
 .type-option:hover {
   background: color-mix(in srgb, var(--md-on-surface) 6%, transparent);
 }
-.type-option:active {
-  transform: scale(0.97);
-}
 .type-option.active {
   border-color: var(--md-primary);
   border-radius: var(--md-shape-2xl);
