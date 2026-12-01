@@ -67,6 +67,7 @@ onBeforeUnmount(() => {
           :plugin="plugin"
           kind="miniapp"
           mount="eager"
+          fullscreen
           :on-close="closeMiniapp"
           :on-title="setMiniappTitle"
         />
@@ -141,12 +142,13 @@ onBeforeUnmount(() => {
 }
 .miniapp-shell-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding: clamp(16px, 3vw, 28px) clamp(12px, 3vw, 24px);
   padding-bottom: calc(clamp(16px, 3vw, 28px) + env(safe-area-inset-bottom, 0px));
 }
-.miniapp-shell-body > * {
-  max-width: 960px;
-  margin: 0 auto;
-}
+/* no width cap: plugins that want narrow content constrain themselves;
+   fullscreen games fill the whole body via .plugin-view-full */
 </style>

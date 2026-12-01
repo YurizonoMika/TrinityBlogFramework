@@ -20,6 +20,8 @@ const props = defineProps<{
   /** miniapp shell bridge: api.close() / api.setTitle() */
   onClose?: () => void
   onTitle?: (title: string) => void
+  /** mounted inside the fullscreen miniapp shell: fill the available space */
+  fullscreen?: boolean
   /** when to mount the plugin: immediately, when scrolled near, or when idle */
   mount?: 'eager' | 'visible' | 'idle'
   /** editor bridge: insert text at the cursor / close the dialog / edit an existing form */
@@ -300,6 +302,7 @@ async function load() {
                 root,
                 host,
                 owner,
+                fullscreen: Boolean(props.fullscreen),
                 data: resolvedData.value,
                 api: makeApi(props.plugin.id, owner),
               })
@@ -339,7 +342,7 @@ watch(
 </script>
 
 <template>
-  <div ref="rootRef" class="plugin-view">
+  <div ref="rootRef" class="plugin-view" :class="{ 'plugin-view-full': fullscreen }">
     <div
       v-if="loading"
       class="skeleton"
@@ -362,6 +365,17 @@ watch(
 </template>
 
 <style scoped>
+/* fullscreen shell: let the plugin surface stretch to the whole body */
+.plugin-view-full {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.plugin-view-full > .plugin-ui {
+  flex: 1;
+  min-height: 0;
+}
 .plugin-default-title {
   font-size: 1.05rem;
   font-weight: 700;
