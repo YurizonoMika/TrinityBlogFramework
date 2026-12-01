@@ -9,7 +9,7 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import { api } from '@/lib/api'
 import { excerpt } from '@/lib/markdown'
 import { formatDate, readingTime } from '@/lib/format'
-import { auth, can } from '@/stores/auth'
+import { auth, can, isAdmin } from '@/stores/auth'
 import { setPageTitle, site } from '@/stores/site'
 import { notify } from '@/stores/toast'
 import type { Post } from '@/lib/types'
@@ -23,7 +23,7 @@ const activeCategory = ref<string>('')
 const confirmPost = ref<Post | null>(null)
 
 function canManage(post: Post) {
-  return Boolean(auth.user && (auth.user.role === 'admin' || post.author_id === auth.user.id))
+  return Boolean(auth.user && (isAdmin() || post.author_id === auth.user.id))
 }
 
 const categories = computed(() => site.categories)

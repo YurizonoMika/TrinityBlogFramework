@@ -9,7 +9,7 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import { api, uploadFile } from '@/lib/api'
 import { formatRelative } from '@/lib/format'
-import { auth, can } from '@/stores/auth'
+import { auth, can, isAdmin } from '@/stores/auth'
 import { setPageTitle, site } from '@/stores/site'
 import { notify } from '@/stores/toast'
 import type { Moment } from '@/lib/types'
@@ -190,7 +190,7 @@ function openLightbox(images: string[], index: number) {
 
         <footer class="moment-foot">
           <time class="md-muted">{{ formatRelative(m.created_at) }}</time>
-          <div v-if="auth.user && (auth.user.role === 'admin' || m.author_id === auth.user.id)" class="moment-admin">
+          <div v-if="auth.user && (isAdmin() || m.author_id === auth.user.id)" class="moment-admin">
             <button class="icon-btn sm" title="编辑" @click="openComposer(m)">
               <AppIcon name="edit" :size="16" />
             </button>

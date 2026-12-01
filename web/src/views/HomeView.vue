@@ -16,7 +16,7 @@ import LinksCard from '@/components/LinksCard.vue'
 import PluginView from '@/components/PluginView.vue'
 import { api } from '@/lib/api'
 import { useDragSort } from '@/lib/useDragSort'
-import { auth } from '@/stores/auth'
+import { auth, isAdmin } from '@/stores/auth'
 import { setPageTitle, site } from '@/stores/site'
 import { notify } from '@/stores/toast'
 import { plugins, findPlugin } from '@/lib/plugins'
@@ -39,13 +39,13 @@ const targetProfile = ref<PublicProfile | null>(null)
 const targetHomepage = ref<HomepageSettings | null>(null)
 const targetId = ref<number | null>(null)
 const canEdit = computed(() =>
-  Boolean(auth.user && (auth.user.role === 'admin' || auth.user.username === routeUsername.value))
+  Boolean(auth.user && (isAdmin() || auth.user.username === routeUsername.value))
 )
 
 /** query string for card reads / mutations (admin may target another user) */
 function cardsQuery(forMutation = false) {
   if (forMutation) {
-    if (auth.user?.role === 'admin' && targetId.value && targetId.value !== auth.user.id) {
+    if (isAdmin() && targetId.value && targetId.value !== auth.user?.id) {
       return `?userId=${targetId.value}`
     }
     return ''
