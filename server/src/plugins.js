@@ -713,7 +713,12 @@ function buildSandbox(userId, pluginId, manifest, dir, registrations) {
       } catch (err) {
         return Promise.reject(err)
       }
-      return fetch(String(url), { ...options, signal: AbortSignal.timeout(10000) })
+      // callers may pass their own signal or timeoutMs (e.g. long AI requests;
+      // the vm sandbox has no AbortSignal); default 10s, capped at 5 minutes
+      const requested = Number(options.timeoutMs)
+      const ms = Number.isFinite(requested) && requested > 0 ? Math.min(requested, 300000) : 10000
+      const signal = options.signal || AbortSignal.timeout(ms)
+      return fetch(String(url), { ...options, signal })
     }
   }
   if (permissions.includes('token')) {
