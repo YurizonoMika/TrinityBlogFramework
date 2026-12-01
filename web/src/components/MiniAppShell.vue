@@ -2,12 +2,35 @@
 <!-- Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika) -->
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import PluginView from './PluginView.vue'
 import { miniappShell, closeMiniapp, setMiniappTitle } from '@/stores/miniapps'
 
 const plugin = computed(() => miniappShell.plugin)
+const shellRef = ref<HTMLElement | null>(null)
+
+// browser-fullscreen toggle: only for apps that declare miniapp.fullscreen,
+// and only where the Fullscreen API is available (hidden on iPhone Safari)
+const canBrowserFullscreen = computed(
+  () =>
+    Boolean(plugin.value?.miniapp?.fullscreen) &&
+    Boolean(document.fullscreenEnabled) &&
+    typeof HTMLElement.prototype.requestFullscreen === 'function'
+)
+const isBrowserFullscreen = ref(false)
+function onFullscreenChange() {
+  isBrowserFullscreen.value = Boolean(document.fullscreenElement)
+}
+document.addEventListener('fullscreenchange', onFullscreenChange)
+async function toggleBrowserFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await shellRef.value?.requestFullscreen()
+  } catch {
+    /* denied by the browser — stay in the shell */
+  }
+}
 const meta = computed(() => plugin.value?.miniapp || null)
 const isAssetIcon = computed(() => /[/.]/.test(meta.value?.icon || ''))
 const iconUrl = computed(() => {
@@ -34,12 +57,15 @@ watch(
       document.body.style.overflow = ''
       window.removeEventListener('keydown', onKey)
       locked = false
+      // leaving the shell also leaves browser fullscreen
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
     }
   },
   { immediate: true }
 )
 
 onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
   if (locked) {
     document.body.style.overflow = ''
     window.removeEventListener('keydown', onKey)
@@ -49,7 +75,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="plugin" class="miniapp-shell" role="dialog" aria-modal="true" :aria-label="miniappShell.title">
+    <div ref="shellRef" v-if="plugin" class="miniapp-shell" role="dialog" aria-modal="true" :aria-label="miniappShell.title">
       <header class="miniapp-shell-bar">
         <span class="miniapp-shell-tile">
           <img v-if="isAssetIcon" :src="iconUrl" alt="" class="miniapp-shell-tile-img" />
@@ -58,6 +84,14 @@ onBeforeUnmount(() => {
         <strong class="miniapp-shell-title">{{ miniappShell.title }}</strong>
         <span class="miniapp-shell-version md-muted">v{{ plugin.version }}</span>
         <div class="spacer" />
+        <button
+          v-if="canBrowserFullscreen"
+          class="icon-btn"
+          :title="isBrowserFullscreen ? '退出全屏' : '全屏运行'"
+          @click="toggleBrowserFullscreen"
+        >
+          <AppIcon :name="isBrowserFullscreen ? 'fullscreen_exit' : 'fullscreen'" :size="20" />
+        </button>
         <button class="icon-btn" title="关闭小程序" @click="closeMiniapp">
           <AppIcon name="close" :size="20" />
         </button>

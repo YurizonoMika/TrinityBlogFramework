@@ -278,6 +278,9 @@ function miniappMeta(manifest) {
     accent: /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : '',
     summary: String(m.summary || manifest.description || ''),
     launch: MINIAPP_LAUNCH_MODES.includes(m.launch) ? m.launch : 'both',
+    // the app requests browser-fullscreen support: the shell shows a
+    // fullscreen toggle in its title bar (Fullscreen API)
+    fullscreen: m.fullscreen === true,
   }
 }
 
@@ -292,6 +295,9 @@ function validateMiniappManifest(manifest) {
   }
   if (manifest.miniapp.launch !== undefined && !MINIAPP_LAUNCH_MODES.includes(manifest.miniapp.launch)) {
     throw new Error(`miniapp.launch 只能是 ${MINIAPP_LAUNCH_MODES.join(' / ')}`)
+  }
+  if (manifest.miniapp.fullscreen !== undefined && typeof manifest.miniapp.fullscreen !== 'boolean') {
+    throw new Error('miniapp.fullscreen 必须是布尔值')
   }
 }
 

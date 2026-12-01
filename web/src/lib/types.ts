@@ -93,6 +93,8 @@ export interface MiniappMeta {
   accent: string
   summary: string
   launch: 'card' | 'fullscreen' | 'both'
+  /** app requests browser-fullscreen support (shell title bar toggle) */
+  fullscreen?: boolean
 }
 
 export interface RuntimePlugin {

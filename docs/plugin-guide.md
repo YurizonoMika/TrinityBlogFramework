@@ -668,6 +668,7 @@ api.setTitle(title)  # 设置全屏壳标题（内嵌时无操作，SDK ≥ 1.5.
 | `miniapp.accent` | 可选 `#rrggbb`，卡片图标底色；缺省跟随主题 |
 | `miniapp.summary` | 卡片简介；缺省用 `description` |
 | `miniapp.launch` | `card`（仅内嵌展开）/ `fullscreen`（仅全屏）/ `both`（默认，两者皆可） |
+| `miniapp.fullscreen` | `true` 时申请浏览器全屏支持（SDK ≥ 1.6.0）：全屏壳标题栏出现全屏切换按钮，调用 Fullscreen API 隐藏浏览器边框；不支持的环境（如 iPhone Safari）自动隐藏按钮。缺省 `false` |
 
 小程序的界面就是插件自己的 `ui.ux` / `ui.js`，以 `kind: "miniapp"` 挂载；
 **无需** `registerPostModule` / `registerWidget` 等注册。
