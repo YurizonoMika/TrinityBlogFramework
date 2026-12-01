@@ -52,8 +52,12 @@ const canInline = computed(() => meta.value.launch !== 'fullscreen')
 
 function open() {
   if (props.preview || !plugin.value) return
-  if (canFullscreen.value) launchMiniapp(plugin.value)
-  else expanded.value = !expanded.value
+  if (canFullscreen.value) {
+    // avoid two live instances (e.g. overlapping game audio) when the same
+    // card is expanded inline and then launched fullscreen
+    expanded.value = false
+    launchMiniapp(plugin.value)
+  } else expanded.value = !expanded.value
 }
 </script>
 
