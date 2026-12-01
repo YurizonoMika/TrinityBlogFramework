@@ -32,3 +32,8 @@ export async function loadPlugins(owner = '') {
 export function findPlugin(id: string): RuntimePlugin | undefined {
   return plugins.list.find((p) => p.id === id)
 }
+
+/** All launchable miniapps in the current runtime scope. */
+export function listMiniapps(): RuntimePlugin[] {
+  return plugins.list.filter((p) => p.type === 'miniapp')
+}

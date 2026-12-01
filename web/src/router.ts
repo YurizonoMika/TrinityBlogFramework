@@ -16,6 +16,7 @@ const router = createRouter({
     { path: '/blog', name: 'blog', component: () => import('@/views/BlogView.vue') },
     { path: '/blog/:slug', name: 'post', component: () => import('@/views/PostView.vue') },
     { path: '/moments', name: 'moments', component: () => import('@/views/MomentsView.vue') },
+    { path: '/miniapps', name: 'miniapps', component: () => import('@/views/MiniappsView.vue') },
     {
       path: '/p/:plugin/:page',
       name: 'plugin-page',

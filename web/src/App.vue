@@ -11,6 +11,7 @@ import CreditsDialog from './components/CreditsDialog.vue'
 import PluginOverlay from './components/PluginOverlay.vue'
 import PluginView from './components/PluginView.vue'
 import DialogHost from './components/DialogHost.vue'
+import MiniAppShell from './components/MiniAppShell.vue'
 import ImageCompressDialog from './components/ImageCompressDialog.vue'
 import NotificationBanner from './components/NotificationBanner.vue'
 import AppIcon from './components/AppIcon.vue'
@@ -126,6 +127,7 @@ watch(
     <CommandPalette />
     <CreditsDialog :open="creditsOpen" @close="creditsOpen = false" />
     <PluginOverlay />
+    <MiniAppShell />
     <DialogHost />
     <ImageCompressDialog />
   </div>

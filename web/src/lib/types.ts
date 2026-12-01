@@ -84,6 +84,17 @@ export interface PluginApiEndpoint {
   cors: boolean
 }
 
+/** A plugin with `type: "miniapp"` is a launchable mini program. */
+export type PluginType = 'plugin' | 'miniapp'
+export interface MiniappMeta {
+  /** Material icon name, or a bundled asset path (contains '/' or '.') */
+  icon: string
+  /** optional #rrggbb accent for the card icon tile */
+  accent: string
+  summary: string
+  launch: 'card' | 'fullscreen' | 'both'
+}
+
 export interface RuntimePlugin {
   id: string
   owner?: string
@@ -93,6 +104,8 @@ export interface RuntimePlugin {
   hasUi: boolean
   hasJs: boolean
   assetBase: string
+  type?: PluginType
+  miniapp?: MiniappMeta | null
   capabilities: Record<string, boolean>
   pages: PluginPage[]
   widgets: PluginPage[]
@@ -128,6 +141,8 @@ export interface InstalledPlugin {
   version: string
   description: string
   author: string
+  type?: PluginType
+  miniapp?: MiniappMeta | null
   capabilities: Record<string, boolean>
   requestedPermissions: string[]
   api: PluginApiEndpoint[]

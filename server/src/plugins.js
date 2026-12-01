@@ -255,6 +255,46 @@ function readManifest(dir) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* miniapps: a plugin with `type: "miniapp"` is launchable from posts    */
+/* and the miniapp center; its ui.ux/ui.js is the app surface.           */
+/* ------------------------------------------------------------------ */
+
+const MINIAPP_LAUNCH_MODES = ['card', 'fullscreen', 'both']
+
+function pluginType(manifest) {
+  return manifest.type === 'miniapp' ? 'miniapp' : 'plugin'
+}
+
+/** Normalized miniapp metadata (lenient: invalid values fall back to defaults). */
+function miniappMeta(manifest) {
+  const m = manifest.miniapp && typeof manifest.miniapp === 'object' && !Array.isArray(manifest.miniapp)
+    ? manifest.miniapp
+    : {}
+  const accent = String(m.accent || '')
+  return {
+    // a Material icon name, or a path to a bundled asset (contains '/' or '.')
+    icon: String(m.icon || 'extension'),
+    accent: /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : '',
+    summary: String(m.summary || manifest.description || ''),
+    launch: MINIAPP_LAUNCH_MODES.includes(m.launch) ? m.launch : 'both',
+  }
+}
+
+/** Strict validation used at install time so bad manifests fail early. */
+function validateMiniappManifest(manifest) {
+  if (manifest.type !== undefined && manifest.type !== 'plugin' && manifest.type !== 'miniapp') {
+    throw new Error('plugin.json 的 type 只能是 "plugin" 或 "miniapp"')
+  }
+  if (manifest.miniapp === undefined) return
+  if (typeof manifest.miniapp !== 'object' || manifest.miniapp === null || Array.isArray(manifest.miniapp)) {
+    throw new Error('plugin.json 的 miniapp 必须是对象')
+  }
+  if (manifest.miniapp.launch !== undefined && !MINIAPP_LAUNCH_MODES.includes(manifest.miniapp.launch)) {
+    throw new Error(`miniapp.launch 只能是 ${MINIAPP_LAUNCH_MODES.join(' / ')}`)
+  }
+}
+
 const pluginMetaCache = new Map() // `${userId}:${id}` -> { dirMtime, rev, hasUi, hasJs }
 const runtimeManifestCache = new Map() // `${userId}:${visitor}` -> { at, value }
 const RUNTIME_MANIFEST_TTL = 2000
@@ -323,6 +363,8 @@ export function listPlugins(userId) {
       version: manifest.version || '0.0.0',
       description: manifest.description || '',
       author: manifest.author || '',
+      type: pluginType(manifest),
+      miniapp: pluginType(manifest) === 'miniapp' ? miniappMeta(manifest) : null,
       capabilities: manifest.capabilities || {},
       requestedPermissions: manifest.permissions || [],
       notifications: declaresNotifications(manifest),
@@ -380,6 +422,7 @@ export function parsePluginPackage(buffer) {
   const id = String(manifest.id || '').trim()
   if (!ID_RE.test(id)) throw new Error('plugin.json 的 id 无效（只允许小写字母、数字、连字符）')
   if (!manifest.name) throw new Error('plugin.json 缺少 name')
+  validateMiniappManifest(manifest)
   normalizeApiDeclarations(manifest)
   return { zip, manifest, id, rootPrefix }
 }
@@ -395,6 +438,8 @@ export function inspectPlugin(buffer, ownerId = null) {
     version: manifest.version || '0.0.0',
     description: manifest.description || '',
     author: manifest.author || '',
+    type: pluginType(manifest),
+    miniapp: pluginType(manifest) === 'miniapp' ? miniappMeta(manifest) : null,
     permissions: Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : [],
     api: normalizeApiDeclarations(manifest),
     minSdkVersion,
@@ -923,6 +968,8 @@ export function getRuntimeManifest(canSeePrivate, userId) {
       hasUi: meta.hasUi,
       hasJs: meta.hasJs,
       assetBase: `/api/plugins/${id}/asset`,
+      type: pluginType(manifest),
+      miniapp: pluginType(manifest) === 'miniapp' ? miniappMeta(manifest) : null,
       capabilities: manifest.capabilities || {},
       pages: registrations.pages,
       settings: registrations.settings,

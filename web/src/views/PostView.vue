@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import PluginModule from '@/components/PluginModule.vue'
+import MiniAppCard from '@/components/MiniAppCard.vue'
 import { api } from '@/lib/api'
 import { renderMarkdown } from '@/lib/markdown'
 import { formatDate, readingTime } from '@/lib/format'
@@ -23,21 +24,24 @@ const loading = ref(true)
 const notFound = ref(false)
 const confirmOpen = ref(false)
 
-const MODULE_RE = /\[\[plugin:([a-z0-9-]+)\/([\w-]+)(?:\|(\{[\s\S]*?\}))?\]\]/g
+// embedded content: `[[plugin:id/module]]` and `[[miniapp:id]]`, both with an
+// optional `|{...}` JSON props suffix
+const EMBED_RE = /\[\[(?:plugin:([a-z0-9-]+)\/([\w-]+)|miniapp:([a-z0-9-]+))(?:\|(\{[\s\S]*?\}))?\]\]/g
 
 const segments = computed(() => {
   const content = post.value?.content || ''
   const out: (
     | { type: 'md'; html: string }
     | { type: 'module'; pluginId: string; moduleId: string; props: unknown }
+    | { type: 'miniapp'; pluginId: string; props: unknown }
   )[] = []
   let last = 0
   let match: RegExpExecArray | null
   // one set per post so duplicate headings across markdown segments still get
   // unique ids
   const usedHeadingIds = new Set<string>()
-  MODULE_RE.lastIndex = 0
-  while ((match = MODULE_RE.exec(content))) {
+  EMBED_RE.lastIndex = 0
+  while ((match = EMBED_RE.exec(content))) {
     if (match.index > last) {
       out.push({
         type: 'md',
@@ -45,14 +49,15 @@ const segments = computed(() => {
       })
     }
     let props: unknown = null
-    if (match[3]) {
+    if (match[4]) {
       try {
-        props = JSON.parse(match[3])
+        props = JSON.parse(match[4])
       } catch {
         props = null
       }
     }
-    out.push({ type: 'module', pluginId: match[1], moduleId: match[2], props })
+    if (match[3]) out.push({ type: 'miniapp', pluginId: match[3], props })
+    else out.push({ type: 'module', pluginId: match[1], moduleId: match[2], props })
     last = match.index + match[0].length
   }
   if (last < content.length) {
@@ -248,11 +253,12 @@ async function doDelete() {
         <template v-for="(seg, i) in segments" :key="i">
           <div v-if="seg.type === 'md'" class="md-content" v-html="seg.html" />
           <PluginModule
-            v-else
+            v-else-if="seg.type === 'module'"
             :plugin-id="seg.pluginId"
             :module-id="seg.moduleId"
             :module-props="seg.props"
           />
+          <MiniAppCard v-else :plugin-id="seg.pluginId" :data="seg.props" />
         </template>
         <div v-if="post.tags.length" class="post-tags">
           <span v-for="t in post.tags" :key="t" class="chip static">#{{ t }}</span>

@@ -68,6 +68,13 @@ function progressFinish() {
   }, 500)
 }
 const installedPlugins = ref<InstalledPlugin[]>([])
+const pluginTypeFilter = ref<'all' | 'plugin' | 'miniapp'>('all')
+const hasMiniapps = computed(() => installedPlugins.value.some((p) => p.type === 'miniapp'))
+const filteredInstalledPlugins = computed(() =>
+  pluginTypeFilter.value === 'all'
+    ? installedPlugins.value
+    : installedPlugins.value.filter((p) => (p.type || 'plugin') === pluginTypeFilter.value)
+)
 const pluginBusy = ref(false)
 const notificationMutes = ref<Set<string>>(new Set())
 const notificationSettingsPlugin = ref<RuntimePlugin | null>(null)
@@ -2210,11 +2217,21 @@ const PERMISSION_LABELS: Record<string, string> = {
             还没有安装任何插件。
           </div>
 
-          <div v-for="p in installedPlugins" :key="p.id" class="plugin-row">
+          <div v-if="hasMiniapps" class="segmented" style="margin-top: 14px">
+            <button :class="{ active: pluginTypeFilter === 'all' }" @click="pluginTypeFilter = 'all'">全部</button>
+            <button :class="{ active: pluginTypeFilter === 'plugin' }" @click="pluginTypeFilter = 'plugin'">插件</button>
+            <button :class="{ active: pluginTypeFilter === 'miniapp' }" @click="pluginTypeFilter = 'miniapp'">小程序</button>
+          </div>
+          <div v-if="installedPlugins.length && !filteredInstalledPlugins.length" class="md-muted tiny" style="margin-top: 12px">
+            该分类下暂无条目。
+          </div>
+
+          <div v-for="p in filteredInstalledPlugins" :key="p.id" class="plugin-row">
             <div class="plugin-row-main">
               <div class="plugin-name">
                 {{ p.name }}
                 <span class="md-muted">v{{ p.version }}</span>
+                <span v-if="p.type === 'miniapp'" class="badge">小程序</span>
                 <span v-if="p.error" class="badge hidden-badge">加载失败</span>
                 <span v-else-if="p.enabled" class="badge success">已启用</span>
                 <span v-if="p.enabled && p.visitor" class="badge">对访客开放</span>

@@ -8,12 +8,13 @@ import AppIcon from '@/components/AppIcon.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import PluginView from '@/components/PluginView.vue'
 import PluginModule from '@/components/PluginModule.vue'
+import MiniAppCard from '@/components/MiniAppCard.vue'
 import { api, uploadFile } from '@/lib/api'
 import { renderMarkdown } from '@/lib/markdown'
 import { readingTime } from '@/lib/format'
 import { notify } from '@/stores/toast'
 import { setPageTitle, site } from '@/stores/site'
-import { plugins } from '@/lib/plugins'
+import { plugins, listMiniapps } from '@/lib/plugins'
 import type { Post, RuntimePlugin } from '@/lib/types'
 
 const route = useRoute()
@@ -44,33 +45,44 @@ const form = reactive({
 
 const minutes = computed(() => readingTime(form.content))
 
-// split the preview into markdown + plugin-module segments (same syntax as posts)
-const MODULE_RE = /\[\[plugin:([a-z0-9-]+)\/([\w-]+)(?:\|(\{[\s\S]*?\}))?\]\]/g
+// split the preview into markdown + embedded segments (same syntax as posts:
+// `[[plugin:id/module]]` and `[[miniapp:id]]`, optional `|{...}` JSON props)
+const EMBED_RE = /\[\[(?:plugin:([a-z0-9-]+)\/([\w-]+)|miniapp:([a-z0-9-]+))(?:\|(\{[\s\S]*?\}))?\]\]/g
 const previewSegments = computed(() => {
   const content = form.content || ''
   const out: Array<
     | { type: 'md'; html: string }
     | { type: 'module'; pluginId: string; moduleId: string; props: unknown; key: number }
+    | { type: 'miniapp'; pluginId: string; props: unknown; key: number }
   > = []
   let last = 0
   let match: RegExpExecArray | null
-  MODULE_RE.lastIndex = 0
-  while ((match = MODULE_RE.exec(content))) {
+  EMBED_RE.lastIndex = 0
+  while ((match = EMBED_RE.exec(content))) {
     if (match.index > last) out.push({ type: 'md', html: renderMarkdown(content.slice(last, match.index)) })
     let props: unknown = null
-    if (match[3]) {
+    if (match[4]) {
       try {
-        props = JSON.parse(match[3])
+        props = JSON.parse(match[4])
       } catch {
         props = null
       }
     }
-    out.push({ type: 'module', pluginId: match[1], moduleId: match[2], props, key: match.index })
+    if (match[3]) out.push({ type: 'miniapp', pluginId: match[3], props, key: match.index })
+    else out.push({ type: 'module', pluginId: match[1], moduleId: match[2], props, key: match.index })
     last = match.index + match[0].length
   }
   if (last < content.length) out.push({ type: 'md', html: renderMarkdown(content.slice(last)) })
   return out
 })
+
+// miniapp insertion: pick one of the installed miniapps, insert its card syntax
+const miniapps = computed(() => listMiniapps())
+const miniappPicker = ref(false)
+function insertMiniapp(plugin: RuntimePlugin) {
+  insertAtCursor(`\n[[miniapp:${plugin.id}]]\n`)
+  miniappPicker.value = false
+}
 
 const editorTools = computed(() =>
   plugins.list.flatMap((p) => (p.editorTools || []).map((tool) => ({ plugin: p, tool })))
@@ -419,6 +431,12 @@ function goBack() {
             <AppIcon v-else name="image" :size="16" />
             插入图片
           </button>
+          <template v-if="miniapps.length">
+            <span class="tool-sep" />
+            <button class="btn btn-tonal btn-sm" title="在帖子中插入小程序卡片" @click="miniappPicker = true">
+              <AppIcon name="widgets" :size="16" />小程序
+            </button>
+          </template>
           <span v-if="editorTools.length" class="tool-sep" />
           <button
             v-for="pt in editorTools"
@@ -455,12 +473,13 @@ function goBack() {
             <template v-for="(seg, i) in previewSegments" :key="i">
               <div v-if="seg.type === 'md'" v-html="seg.html" />
               <PluginModule
-                v-else
+                v-else-if="seg.type === 'module'"
                 :plugin-id="seg.pluginId"
                 :module-id="seg.moduleId"
                 :module-props="seg.props"
                 :editor="moduleEditorBridge(seg.pluginId)"
               />
+              <MiniAppCard v-else :plugin-id="seg.pluginId" :data="seg.props" preview />
             </template>
             <p v-if="!form.content" class="md-muted preview-empty">预览将显示在这里</p>
           </div>
@@ -477,6 +496,33 @@ function goBack() {
       <template #actions>
         <button class="btn" @click="deleteOpen = false">取消</button>
         <button class="btn btn-danger" @click="doDelete"><AppIcon name="delete" :size="16" />删除</button>
+      </template>
+    </BaseDialog>
+
+    <BaseDialog :open="miniappPicker" title="插入小程序" @close="miniappPicker = false">
+      <p class="md-muted" style="margin-bottom: 14px">
+        选择要嵌入帖子的小程序，将插入 <code>[[miniapp:id]]</code> 卡片。
+      </p>
+      <div class="miniapp-picker">
+        <button v-for="m in miniapps" :key="m.id" class="miniapp-picker-item" @click="insertMiniapp(m)">
+          <span class="miniapp-picker-tile">
+            <img
+              v-if="/[/.]/.test(m.miniapp?.icon || '')"
+              :src="`${m.assetBase}/${m.miniapp?.icon}?rev=${m.rev}${m.owner ? `&username=${m.owner}` : ''}`"
+              alt=""
+              style="width: 100%; height: 100%; object-fit: cover"
+            />
+            <AppIcon v-else :name="m.miniapp?.icon || 'extension'" :size="20" />
+          </span>
+          <span class="miniapp-picker-text">
+            <strong>{{ m.name }}</strong>
+            <span class="md-muted">{{ m.miniapp?.summary || m.id }}</span>
+          </span>
+          <AppIcon name="add" :size="18" />
+        </button>
+      </div>
+      <template #actions>
+        <button class="btn" @click="miniappPicker = false">取消</button>
       </template>
     </BaseDialog>
 
@@ -741,5 +787,52 @@ function goBack() {
   .meta-grid {
     grid-template-columns: 1fr;
   }
+}
+.miniapp-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.miniapp-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-lg);
+  background: transparent;
+  color: var(--md-on-surface);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--md-dur-short) var(--md-ease-standard),
+    border-color var(--md-dur-short) var(--md-ease-standard);
+}
+.miniapp-picker-item:hover {
+  background: var(--md-secondary-container);
+  border-color: var(--md-primary);
+}
+.miniapp-picker-tile {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: var(--md-shape-md);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  overflow: hidden;
+}
+.miniapp-picker-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.miniapp-picker-text .md-muted {
+  font-size: 0.78rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

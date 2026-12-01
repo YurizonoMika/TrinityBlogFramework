@@ -15,8 +15,11 @@ const props = defineProps<{
   source?: string
   title?: string
   data?: unknown
-  kind?: 'widget' | 'page' | 'module' | 'overlay' | 'topbar' | 'footer' | 'editor-tool' | 'settings' | 'notification-settings'
+  kind?: 'widget' | 'page' | 'module' | 'overlay' | 'topbar' | 'footer' | 'editor-tool' | 'settings' | 'notification-settings' | 'miniapp'
   id?: string
+  /** miniapp shell bridge: api.close() / api.setTitle() */
+  onClose?: () => void
+  onTitle?: (title: string) => void
   /** when to mount the plugin: immediately, when scrolled near, or when idle */
   mount?: 'eager' | 'visible' | 'idle'
   /** editor bridge: insert text at the cursor / close the dialog / edit an existing form */
@@ -169,6 +172,10 @@ function makeApi(pluginId: string, owner: string) {
     },
     notifyLocal: (input: any) =>
       pushLocalNotification({ ...(input || {}), pluginId }),
+    /** close the fullscreen miniapp shell (no-op when embedded) */
+    close: () => props.onClose?.(),
+    /** set the fullscreen shell's title (no-op when embedded) */
+    setTitle: (title: string) => props.onTitle?.(String(title ?? '')),
     call(route: string, opts: { method?: string; body?: unknown; query?: Record<string, string> } = {}) {
       return api(`${base}/call/${route}${q(opts.query)}`, { method: opts.method || 'GET', body: opts.body }).then(unwrap)
     },

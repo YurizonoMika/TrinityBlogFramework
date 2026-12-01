@@ -22,6 +22,7 @@
 11. [打包与安装](#打包与安装)
 12. [完整示例：便签插件](#完整示例便签插件)
 13. [API 速查](#api-速查)
+14. [小程序（type: miniapp）](#小程序type-miniapp)
 
 ---
 
@@ -628,7 +629,91 @@ api.dialog.{confirm,alert,prompt}
 api.call(route, {method, body, query})
 api.data(source, query)
 api.storage.{url, list, upload, replace, remove, removeBefore}
+api.close()          # 关闭全屏小程序壳（内嵌时无操作，SDK ≥ 1.5.0）
+api.setTitle(title)  # 设置全屏壳标题（内嵌时无操作，SDK ≥ 1.5.0）
 ```
+
+---
+
+## 小程序（type: miniapp）
+
+> SDK ≥ **1.5.0**。小程序不是新的运行时，而是插件的一种**形态**：在 `plugin.json` 声明
+> `"type": "miniapp"` 后，该插件即可作为「小程序」在帖子中以卡片嵌入、在全屏壳中启动，
+> 并出现在站点「小程序」中心页。沙箱、权限、存储、备份、更新保留数据等机制与普通插件完全一致。
+
+### manifest
+
+```json
+{
+  "id": "guess-number",
+  "type": "miniapp",
+  "name": "猜数字",
+  "version": "1.0.0",
+  "minSdkVersion": "1.5.0",
+  "description": "1–100 猜数字小游戏",
+  "permissions": ["storage"],
+  "miniapp": {
+    "icon": "star",
+    "accent": "#6750a4",
+    "summary": "挑战最少步数，最佳纪录存在站点服务器",
+    "launch": "both"
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `type` | `"miniapp"` 声明为小程序；缺省 `"plugin"`（普通插件，行为不变） |
+| `miniapp.icon` | Material 图标名（如 `star`），或包内资产路径（如 `sources/icon.svg`，含 `/` 或 `.` 即视为资产） |
+| `miniapp.accent` | 可选 `#rrggbb`，卡片图标底色；缺省跟随主题 |
+| `miniapp.summary` | 卡片简介；缺省用 `description` |
+| `miniapp.launch` | `card`（仅内嵌展开）/ `fullscreen`（仅全屏）/ `both`（默认，两者皆可） |
+
+小程序的界面就是插件自己的 `ui.ux` / `ui.js`，以 `kind: "miniapp"` 挂载；
+**无需** `registerPostModule` / `registerWidget` 等注册。
+
+### 在帖子中嵌入
+
+正文中写入（编辑器工具栏「小程序」按钮可一键插入）：
+
+```text
+[[miniapp:guess-number]]
+[[miniapp:guess-number|{"mode":"hard"}]]
+```
+
+渲染为小程序卡片（图标 + 名称 + 简介 + 打开按钮）。`|{...}` 的 JSON 会作为 `ctx.data`
+传给 `ui.js` 的 `mount(ctx)`。启动方式由 `miniapp.launch` 决定：
+
+- `card`：点击就地在卡片内展开；
+- `fullscreen` / `both`：点击打开全屏壳（顶栏含图标、标题、关闭按钮，Esc 可关闭）。
+
+### 小程序中心页
+
+启用且对访客开放的小程序自动出现在导航「小程序」（`/miniapps`，支持 `?username=` 按用户浏览）。
+未启用 / 未对访客开放的小程序不会出现在访客的中心页与帖子卡片中（显示不可用占位）。
+
+### 全屏壳 API
+
+```js
+export function mount(ctx) {
+  ctx.api.setTitle('猜数字 · 第 3 局')  // 更新全屏壳标题
+  // …游戏结束：
+  ctx.api.close()                       // 关闭全屏壳
+}
+```
+
+两者在内嵌（卡片展开 / 编辑器预览）时为无操作，可安全调用。
+
+### 数据持久化
+
+与普通插件相同：服务端 `plugin.storage.readJSON / writeJSON`（需 `storage` 权限），
+前端经 `registerRoute` + `api.call` 读写。完整可运行示例见 `examples/guess-number/`
+（服务端保存最佳纪录，前端 `api.call` 提交成绩、`api.dialog.alert` 庆祝新纪录）。
+
+### 信任模型
+
+小程序沿用插件的信任模型：**导入 / 启用 / 对访客公开仅管理员可操作**，服务端代码在
+`vm` 沙箱中执行（非强隔离边界），前端 `ui.js` 与站点同源。请只安装可信来源的小程序包。
 
 ---
 

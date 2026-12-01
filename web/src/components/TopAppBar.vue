@@ -10,7 +10,7 @@ import NotificationBell from './NotificationBell.vue'
 import { auth, logout, can } from '@/stores/auth'
 import { site, toggleTheme } from '@/stores/site'
 import { openPalette } from '@/stores/palette'
-import { plugins } from '@/lib/plugins'
+import { plugins, listMiniapps } from '@/lib/plugins'
 import { usePageOwner } from '@/lib/scope'
 
 const route = useRoute()
@@ -56,6 +56,10 @@ const navItems = computed(() => {
     { path: home, to: home, title: '首页', icon: 'home' },
     { path: '/blog', to: { path: '/blog', query }, title: '博客', icon: 'article' },
     { path: '/moments', to: { path: '/moments', query }, title: '动态', icon: 'chat' },
+    // miniapp center: only present while at least one miniapp is available
+    ...(listMiniapps().length
+      ? [{ path: '/miniapps', to: { path: '/miniapps', query }, title: '小程序', icon: 'widgets' }]
+      : []),
     ...pluginPages.value.map((p) => ({
       path: p.path,
       to: { path: p.path, query },
