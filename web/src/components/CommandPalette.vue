@@ -281,13 +281,7 @@ watch(paletteOpen, (v) => {
   border-radius: var(--md-shape-2xl);
   box-shadow: var(--md-elev-5);
   overflow: hidden;
-  animation: palette-in var(--md-dur-medium) var(--md-ease-expressive);
-}
-@keyframes palette-in {
-  from {
-    opacity: 0;
-    transform: translateY(-14px) scale(0.97);
-  }
+  animation: none;
 }
 .palette-input {
   display: flex;
@@ -312,10 +306,9 @@ watch(paletteOpen, (v) => {
 }
 .palette-group {
   padding: 10px 12px 4px;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--md-on-surface-variant);
 }
 .palette-item {
@@ -402,10 +395,26 @@ watch(paletteOpen, (v) => {
 
 .palette-enter-active,
 .palette-leave-active {
-  transition: opacity var(--md-dur-short) var(--md-ease-standard);
+  transition: opacity var(--md-dur-effects-default) var(--md-ease-effects-default);
+}
+.palette-enter-active .palette {
+  transition: transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast);
+}
+.palette-leave-active .palette {
+  transition: transform var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast);
 }
 .palette-enter-from,
 .palette-leave-to {
   opacity: 0;
+}
+.palette-enter-from .palette {
+  opacity: 0;
+  transform: translateY(-14px) scale(0.96);
+}
+.palette-leave-to .palette {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
 }
 </style>

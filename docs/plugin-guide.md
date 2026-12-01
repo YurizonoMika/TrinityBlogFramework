@@ -406,7 +406,7 @@ api.storage.remove(name) / removeBefore(date)
 | **小组件** | `registerWidget` | 首页「添加卡片」选择插件小组件，或在 拓展程序 →「提供的内容 → 小组件」点击「+」加入首页 |
 | **数据源** | `registerCardSource` | 首页添加「插件数据源」卡片后选择；`ui.ux` 可用 `{{ }}` 插值 |
 | **独立页面** | `registerPage` | 顶栏「页面」入口 / 直接访问 `/p/<pluginId>/<pageId>` |
-| **设置项** | `registerSettings` | 在「用户设置」左侧导航新增一项，内容以 `kind='settings'` 渲染；随插件启用对当前用户可见（`adminOnly: true` 时仅管理员可见，且服务端应校验 `req.isAdmin`） |
+| **设置项** | `registerSettings` | 统一收纳在「用户设置 → 拓展程序首选项」的多级设置页面中，点击对应插件后以 `kind='settings'` 渲染；随插件启用对当前用户可见（`adminOnly: true` 时仅管理员可见，且服务端应校验 `req.isAdmin`） |
 | **通知设置** | `registerNotificationSettings` | 在「用户设置 → 通知」中为该插件显示「配置通知」按钮；点击后以 `kind='notification-settings'` 渲染插件自己的设置浮窗（仅声明 `notifications:send` 的插件会出现在该页） |
 | **叠加层** | `registerOverlay` | 在匹配的页面覆盖渲染；`pages` 用路由名（`home`/`blog`/`post`/`moments`/`settings`/`user-home`/`write`/`edit`/`plugin-page`）或 `*` |
 | **顶栏** | `registerTopbar` | 渲染在顶栏中央插槽 |

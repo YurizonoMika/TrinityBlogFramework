@@ -61,12 +61,32 @@ onUnmounted(() => document.removeEventListener('keydown', onKey))
   overflow: auto;
   padding-right: 2px;
 }
+.scrim,
+.dialog {
+  animation: none;
+}
 .dialog-enter-active,
 .dialog-leave-active {
-  transition: opacity var(--md-dur-medium) var(--md-ease-standard);
+  transition: opacity var(--md-dur-effects-default) var(--md-ease-effects-default);
+}
+.dialog-enter-active .dialog {
+  transition: transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    opacity var(--md-dur-effects-default) var(--md-ease-effects-default);
+}
+.dialog-leave-active .dialog {
+  transition: transform var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast);
 }
 .dialog-enter-from,
 .dialog-leave-to {
   opacity: 0;
+}
+.dialog-enter-from .dialog {
+  opacity: 0;
+  transform: translateY(14px) scale(0.94);
+}
+.dialog-leave-to .dialog {
+  opacity: 0;
+  transform: scale(0.96);
 }
 </style>

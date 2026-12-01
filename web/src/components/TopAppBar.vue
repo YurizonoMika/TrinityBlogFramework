@@ -18,6 +18,7 @@ const router = useRouter()
 
 const accountOpen = ref(false)
 const mobileOpen = ref(false)
+const scrolled = ref(false)
 const accountRef = ref<HTMLElement | null>(null)
 
 // dynamic nav collapse: if the nav can't fit on one line, show a menu instead
@@ -151,8 +152,14 @@ watch(
   }
 )
 
+function onScroll() {
+  scrolled.value = window.scrollY > 8
+}
+
 onMounted(() => {
   document.addEventListener('click', onDocClick)
+  onScroll()
+  window.addEventListener('scroll', onScroll, { passive: true })
   if (typeof ResizeObserver !== 'undefined' && topbarInner.value) {
     resizeObserver = new ResizeObserver(() => measure())
     resizeObserver.observe(topbarInner.value)
@@ -166,13 +173,14 @@ onMounted(() => {
 })
 onUnmounted(() => {
   document.removeEventListener('click', onDocClick)
+  window.removeEventListener('scroll', onScroll)
   resizeObserver?.disconnect()
   window.removeEventListener('resize', measure)
 })
 </script>
 
 <template>
-  <header class="topbar">
+  <header class="topbar" :class="{ scrolled }">
     <div ref="topbarInner" class="topbar-inner">
       <router-link ref="brandRef" class="brand" to="/" @click="mobileOpen = false">
         <img class="brand-logo" :src="logo" alt="" />
@@ -298,7 +306,11 @@ onUnmounted(() => {
   position: sticky;
   top: 0;
   z-index: 50;
-  border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--md-dur-effects-default) var(--md-ease-effects-default);
+}
+.topbar.scrolled {
+  border-bottom-color: color-mix(in srgb, var(--md-outline-variant) 50%, transparent);
 }
 /* The blur lives on a ::before layer, so the bar itself is NOT a backdrop root.
    Otherwise its dropdown menus (descendants) could not sample/blur the page. */
@@ -310,6 +322,10 @@ onUnmounted(() => {
   background: var(--topbar-bg);
   backdrop-filter: var(--topbar-blur);
   -webkit-backdrop-filter: var(--topbar-blur);
+  transition: background-color var(--md-dur-effects-default) var(--md-ease-effects-default);
+}
+.topbar.scrolled::before {
+  background: var(--topbar-bg-scrolled, var(--topbar-bg));
 }
 .topbar-inner {
   display: flex;
@@ -317,7 +333,7 @@ onUnmounted(() => {
   gap: 8px;
   width: 100%;
   max-width: none;
-  height: 68px;
+  height: 64px;
   padding-inline: clamp(16px, 2.5vw, 40px);
   margin-inline: 0;
 }
@@ -416,20 +432,22 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  height: 42px;
-  padding: 0 14px;
-  border: 1px solid var(--md-outline-variant);
+  height: 44px;
+  padding: 0 16px;
+  border: none;
   border-radius: var(--md-shape-full);
   background: var(--md-surface-container-high);
   color: var(--md-on-surface-variant);
   cursor: pointer;
   min-width: 240px;
-  transition: background-color var(--md-dur-short) var(--md-ease-standard),
-    border-color var(--md-dur-short) var(--md-ease-standard);
+  transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
 .search-trigger:hover {
-  background: var(--md-surface-container-highest);
-  border-color: var(--md-outline);
+  background: color-mix(in srgb, var(--md-on-surface) 8%, var(--md-surface-container-high));
+}
+.search-trigger:active {
+  transform: scale(0.98);
 }
 .search-label {
   flex: 1;
@@ -535,10 +553,13 @@ onUnmounted(() => {
   }
 }
 
-.drawer-enter-active,
+.drawer-enter-active {
+  transition: opacity var(--md-dur-effects-default) var(--md-ease-effects-default),
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
+}
 .drawer-leave-active {
-  transition: opacity var(--md-dur-short) var(--md-ease-standard),
-    transform var(--md-dur-short) var(--md-ease-standard);
+  transition: opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    transform var(--md-dur-effects-fast) var(--md-ease-effects-fast);
 }
 .drawer-enter-from,
 .drawer-leave-to {

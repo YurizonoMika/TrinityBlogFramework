@@ -85,15 +85,22 @@ const TYPE_META: Record<string, { icon: string; label: string }> = {
   display: flex;
   flex-direction: column;
   background: var(--card-bg);
-  border: var(--card-border, 1px solid color-mix(in srgb, var(--md-outline-variant) 50%, transparent));
+  border: var(--card-border);
   border-radius: var(--card-radius, var(--fluid-radius, var(--md-shape-2xl)));
   box-shadow: var(--card-shadow);
   padding: clamp(16px, 1.6vw, 22px);
-  transition: box-shadow var(--md-dur-medium) var(--md-ease-standard),
-    transform var(--md-dur-medium) var(--md-ease-expressive),
-    border-radius var(--md-dur-medium) var(--md-ease-expressive),
-    border-color var(--md-dur-medium) var(--md-ease-standard),
-    opacity var(--md-dur-medium) var(--md-ease-standard);
+  animation: card-enter var(--md-dur-spatial-default) var(--md-spring-std-spatial-default) backwards;
+  transition: box-shadow var(--md-dur-effects-default) var(--md-ease-effects-default),
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    border-color var(--md-dur-effects-default) var(--md-ease-effects-default),
+    opacity var(--md-dur-effects-default) var(--md-ease-effects-default);
+}
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
 }
 .card-shell.full {
   grid-column: 1 / -1;

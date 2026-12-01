@@ -97,7 +97,12 @@ useParallax(bgRef, 0.3, 140)
   position: relative;
   overflow: hidden;
   padding: clamp(48px, 8vw, 96px) 0 clamp(64px, 8vw, 104px);
-  background: linear-gradient(135deg, var(--md-primary-container) 0%, var(--md-tertiary-container) 55%, var(--md-secondary-container) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--md-primary-container) 0%,
+    var(--md-surface-container-high) 52%,
+    var(--md-tertiary-container) 100%
+  );
   color: var(--md-on-primary-container);
 }
 .banner-bg {
@@ -115,42 +120,42 @@ useParallax(bgRef, 0.3, 140)
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: linear-gradient(180deg, rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.6));
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.36), rgb(0 0 0 / 0.64));
 }
 .banner.has-image {
   color: #fff;
 }
 .banner.has-image .banner-eyebrow {
-  background: rgb(255 255 255 / 0.18);
-  color: #fff;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  box-shadow: var(--md-elev-1);
 }
 .banner.has-image .accent-text {
-  color: #fff;
+  color: var(--md-primary-fixed, #ffffff);
 }
 .banner-blob {
   position: absolute;
-  border-radius: 46% 54% 62% 38% / 47% 42% 58% 53%;
-  filter: blur(18px);
-  opacity: 0.42;
+  border-radius: var(--md-shape-3xl);
+  opacity: 0.18;
   z-index: 0;
+  pointer-events: none;
 }
 .b1 {
-  width: 460px; height: 460px;
+  width: 420px;
+  height: 420px;
+  border-radius: var(--md-shape-full);
   background: var(--md-primary);
-  top: -160px; right: -80px;
-  animation: drift 20s ease-in-out infinite;
+  top: -150px;
+  right: -70px;
 }
 .b2 {
-  width: 300px; height: 300px;
+  width: 280px;
+  height: 280px;
+  border-radius: 64px;
+  transform: rotate(18deg);
   background: var(--md-tertiary);
-  bottom: -140px; left: -60px;
-  animation: drift 26s ease-in-out infinite reverse;
-}
-@keyframes drift {
-  0%, 100% { transform: translate(0, 0) rotate(0); }
-  50% { transform: translate(24px, -30px) rotate(20deg); }
+  bottom: -120px;
+  left: -50px;
 }
 .banner-inner {
   position: relative;
@@ -169,7 +174,9 @@ useParallax(bgRef, 0.3, 140)
   gap: 8px;
   padding: 6px 14px;
   border-radius: var(--md-shape-full);
-  background: color-mix(in srgb, var(--md-surface) 55%, transparent);
+  background: var(--md-surface-container-lowest);
+  color: var(--md-on-surface);
+  box-shadow: var(--md-elev-1);
   font-weight: 600;
   font-size: 0.84rem;
 }
@@ -182,7 +189,7 @@ useParallax(bgRef, 0.3, 140)
 .banner-desc {
   font-size: 1.08rem;
   line-height: 1.7;
-  opacity: 0.9;
+  opacity: 0.92;
   max-width: 52ch;
   white-space: pre-wrap;
   word-break: break-word;
@@ -194,16 +201,21 @@ useParallax(bgRef, 0.3, 140)
   flex-wrap: wrap;
 }
 .banner-actions .btn-glass {
-  background: color-mix(in srgb, var(--md-surface) 42%, transparent);
-  color: var(--md-on-surface);
+  background: var(--md-surface-container-lowest);
+  color: var(--md-primary);
   border: none;
-  -webkit-backdrop-filter: blur(16px) saturate(1.7);
-  backdrop-filter: blur(16px) saturate(1.7);
-  box-shadow: 0 2px 12px rgb(0 0 0 / 0.1);
+  box-shadow: var(--md-elev-1);
 }
 .banner-actions .btn-glass:hover {
-  background: color-mix(in srgb, var(--md-surface) 62%, transparent);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.14);
+  box-shadow: var(--md-elev-2);
+  text-decoration: none;
+}
+.banner-actions .btn-glass:active {
+  box-shadow: var(--md-elev-1);
+}
+.banner.has-image .banner-actions .btn-glass {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
 }
 .banner-portrait {
   position: relative;
@@ -217,18 +229,19 @@ useParallax(bgRef, 0.3, 140)
 .portrait-ring {
   width: clamp(180px, 22vw, 260px);
   aspect-ratio: 1;
-  border-radius: 42% 58% 55% 45% / 45% 42% 58% 55%;
+  border-radius: var(--md-shape-3xl);
   overflow: hidden;
-  background: var(--md-surface);
+  background: var(--md-surface-container-lowest);
   display: grid;
   place-items: center;
   box-shadow: var(--md-elev-3);
-  animation: morph 12s ease-in-out infinite;
-  border: 6px solid color-mix(in srgb, var(--md-surface) 70%, transparent);
+  border: 6px solid var(--md-surface-container-lowest);
+  transition: border-radius var(--md-dur-spatial-default) var(--md-spring-spatial-default),
+    transform var(--md-dur-spatial-default) var(--md-spring-spatial-default);
 }
-@keyframes morph {
-  0%, 100% { border-radius: 42% 58% 55% 45% / 45% 42% 58% 55%; }
-  50% { border-radius: 56% 44% 42% 58% / 54% 58% 42% 46%; }
+.portrait-ring:hover {
+  border-radius: var(--md-shape-full);
+  transform: scale(1.03);
 }
 .portrait-ring img {
   width: 100%;
@@ -253,17 +266,17 @@ useParallax(bgRef, 0.3, 140)
   gap: 6px;
   padding: 8px 14px;
   border-radius: var(--md-shape-full);
-  background: color-mix(in srgb, var(--md-surface) 92%, transparent);
+  background: var(--md-surface-container-lowest);
   color: var(--md-on-surface);
   font-weight: 600;
   font-size: 0.82rem;
   box-shadow: var(--md-elev-1);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  transition: transform var(--md-dur-short) var(--md-ease-expressive);
+  transition: transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    box-shadow var(--md-dur-effects-fast) var(--md-ease-effects-fast);
 }
 .portrait-chip:hover {
   transform: translateY(-2px);
+  box-shadow: var(--md-elev-2);
 }
 @media (max-width: 860px) {
   .banner-inner {

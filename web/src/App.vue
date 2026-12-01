@@ -187,17 +187,20 @@ watch(
   opacity: 1;
 }
 
-.page-enter-active,
+.page-enter-active {
+  transition: opacity var(--md-dur-effects-default) var(--md-ease-effects-default),
+    transform var(--md-dur-spatial-default) var(--md-spring-std-spatial-default);
+}
 .page-leave-active {
-  transition: opacity var(--md-dur-medium) var(--md-ease-standard),
-    transform var(--md-dur-medium) var(--md-ease-emphasized);
+  transition: opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    transform var(--md-dur-effects-fast) var(--md-ease-effects-fast);
 }
 .page-enter-from {
   opacity: 0;
-  transform: translateY(12px);
+  transform: translateY(10px) scale(0.985);
 }
 .page-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(-6px) scale(0.992);
 }
 </style>

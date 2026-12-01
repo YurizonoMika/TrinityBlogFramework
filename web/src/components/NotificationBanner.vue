@@ -137,15 +137,21 @@ onUnmounted(clearTimer)
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.notif-banner-enter-active,
-.notif-banner-leave-active {
-  transition: opacity var(--md-dur-medium) var(--md-ease-standard),
-    transform var(--md-dur-medium) var(--md-ease-expressive);
+.notif-banner-enter-active {
+  transition: opacity var(--md-dur-effects-default) var(--md-ease-effects-default),
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
-.notif-banner-enter-from,
+.notif-banner-leave-active {
+  transition: opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    transform var(--md-dur-effects-fast) var(--md-ease-effects-fast);
+}
+.notif-banner-enter-from {
+  opacity: 0;
+  transform: translateY(-14px) scale(0.95);
+}
 .notif-banner-leave-to {
   opacity: 0;
-  transform: translateY(-12px) scale(0.98);
+  transform: translateY(-8px) scale(0.97);
 }
 @media (max-width: 640px) {
   .notif-banner {

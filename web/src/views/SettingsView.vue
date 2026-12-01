@@ -32,7 +32,25 @@ import { setTheme, setThemeScheme, loadTheme, theme as activeTheme } from '@/sto
 import type { InstalledPlugin, LinkItem, PluginApiEndpoint, ProfileTag, RuntimePlugin, Theme } from '@/lib/types'
 
 const route = useRoute()
-const tab = ref<string>((route.query.tab as string) || 'profile')
+function parseInitialTab(): { tab: string; pluginId: string; settingId: string } {
+  const rawTab = typeof route.query.tab === 'string' ? route.query.tab : ''
+  if (rawTab.startsWith('plugin:')) {
+    const [, pluginId = '', settingId = ''] = rawTab.split(':')
+    return { tab: 'plugin-prefs', pluginId, settingId }
+  }
+  if (rawTab === 'plugin-prefs') {
+    return {
+      tab: 'plugin-prefs',
+      pluginId: typeof route.query.plugin === 'string' ? route.query.plugin : '',
+      settingId: typeof route.query.panel === 'string' ? route.query.panel : '',
+    }
+  }
+  return { tab: rawTab || 'profile', pluginId: '', settingId: '' }
+}
+const initialRoute = parseInitialTab()
+const tab = ref<string>(initialRoute.tab)
+const selectedPrefPluginId = ref<string>(initialRoute.pluginId)
+const selectedPrefSettingId = ref<string>(initialRoute.settingId)
 const saving = ref(false)
 const importing = ref(false)
 const importResult = ref<any>(null)
@@ -210,6 +228,7 @@ const ALL_TABS = [
   { id: 'categories', label: '博客分类', icon: 'article', adminOnly: false },
   { id: 'activity', label: '活动集成', icon: 'history', adminOnly: false },
   { id: 'plugins', label: '拓展程序', icon: 'extension', adminOnly: false },
+  { id: 'plugin-prefs', label: '拓展程序首选项', icon: 'tune', adminOnly: false },
   { id: 'notifications', label: '通知', icon: 'notifications', adminOnly: false },
   { id: 'users', label: '用户管理', icon: 'group', adminOnly: true },
   { id: 'account', label: '账户安全', icon: 'lock', adminOnly: false },
@@ -217,28 +236,66 @@ const ALL_TABS = [
   { id: 'backup', label: '备份与迁移', icon: 'save', adminOnly: true },
 ] as const
 const canManagePlugins = computed(() => isAdminUser.value || Boolean(auth.user?.permissions?.plugins))
-// settings panels contributed by enabled plugins (available to the current user)
-const pluginSettings = computed(() =>
-  plugins.list.flatMap((p) =>
-    (p.settings || [])
-      .filter((s) => !s.adminOnly || isAdminUser.value)
-      .map((s) => ({ plugin: p, setting: s }))
-  )
+// settings panels contributed by enabled plugins, grouped by plugin for the multi-level preferences view
+const pluginPreferenceGroups = computed(() =>
+  plugins.list
+    .map((p) => ({
+      plugin: p,
+      settings: (p.settings || []).filter((s) => !s.adminOnly || isAdminUser.value),
+    }))
+    .filter((g) => g.settings.length > 0)
 )
-const TABS = computed(() => [
-  ...ALL_TABS.filter((t) => {
+const activePrefGroup = computed(
+  () => pluginPreferenceGroups.value.find((g) => g.plugin.id === selectedPrefPluginId.value) || null
+)
+const activePrefSetting = computed(() => {
+  const group = activePrefGroup.value
+  if (!group) return null
+  return group.settings.find((s) => s.id === selectedPrefSettingId.value) || group.settings[0] || null
+})
+function hasPluginPrefs(pluginId: string): boolean {
+  return pluginPreferenceGroups.value.some((g) => g.plugin.id === pluginId)
+}
+function openPluginPref(pluginId: string, settingId = '') {
+  const group = pluginPreferenceGroups.value.find((g) => g.plugin.id === pluginId)
+  tab.value = 'plugin-prefs'
+  selectedPrefPluginId.value = pluginId
+  selectedPrefSettingId.value =
+    (settingId && group?.settings.some((s) => s.id === settingId) ? settingId : group?.settings[0]?.id) || ''
+}
+function closePluginPref() {
+  selectedPrefPluginId.value = ''
+  selectedPrefSettingId.value = ''
+}
+function selectTab(id: string) {
+  if (id === 'plugin-prefs' && tab.value === 'plugin-prefs') {
+    closePluginPref()
+    return
+  }
+  tab.value = id
+}
+const TABS = computed(() =>
+  ALL_TABS.filter((t) => {
     if (t.id === 'plugins') return canManagePlugins.value
+    if (t.id === 'plugin-prefs') return pluginPreferenceGroups.value.length > 0 || canManagePlugins.value
     return isAdminUser.value || !t.adminOnly
-  }),
-  ...pluginSettings.value.map(({ plugin, setting }) => ({
-    id: `plugin:${plugin.id}:${setting.id}`,
-    label: setting.title,
-    icon: setting.icon || 'settings',
-  })),
-])
+  })
+)
 // if the active tab isn't available to this user, fall back to the first one
-watch(TABS, (tabs) => {
+watch([TABS, () => plugins.loaded], ([tabs, pluginsLoaded]) => {
+  if (tab.value === 'plugin-prefs' && !pluginsLoaded) return
   if (!tabs.some((t) => t.id === tab.value)) tab.value = tabs[0]?.id || 'profile'
+})
+watch([pluginPreferenceGroups, () => plugins.loaded], ([groups, pluginsLoaded]) => {
+  if (!pluginsLoaded || !selectedPrefPluginId.value) return
+  const group = groups.find((g) => g.plugin.id === selectedPrefPluginId.value)
+  if (!group) {
+    closePluginPref()
+    return
+  }
+  if (!group.settings.some((s) => s.id === selectedPrefSettingId.value)) {
+    selectedPrefSettingId.value = group.settings[0]?.id || ''
+  }
 })
 
 async function load() {
@@ -1220,6 +1277,7 @@ function closeNotificationSettings() {
 
 watch(tab, (next) => {
   if (next !== 'notifications') closeNotificationSettings()
+  if (next !== 'plugin-prefs') closePluginPref()
 })
 
 /* ---------------- themes ---------------- */
@@ -1518,7 +1576,7 @@ const PERMISSION_LABELS: Record<string, string> = {
           :key="t.id"
           class="nav-item"
           :class="{ active: tab === t.id }"
-          @click="tab = t.id"
+          @click="selectTab(t.id)"
         >
           <AppIcon :name="t.icon" :size="18" />{{ t.label }}
         </button>
@@ -2165,6 +2223,13 @@ const PERMISSION_LABELS: Record<string, string> = {
               <p class="md-muted tiny">{{ p.description || '（无描述）' }}</p>
             </div>
             <div class="plugin-row-actions">
+              <button
+                v-if="!pluginOwner && hasPluginPrefs(p.id)"
+                class="btn btn-outlined btn-sm"
+                @click="openPluginPref(p.id)"
+              >
+                <AppIcon name="tune" :size="16" />首选项
+              </button>
               <button class="btn btn-tonal btn-sm" @click="openManage(p)">
                 <AppIcon name="settings" :size="16" />管理
               </button>
@@ -2408,15 +2473,95 @@ const PERMISSION_LABELS: Record<string, string> = {
           </BaseDialog>
         </section>
 
-        <!-- plugin-contributed settings panels -->
-        <section
-          v-for="ps in pluginSettings"
-          :key="ps.plugin.id + ':' + ps.setting.id"
-          v-show="tab === `plugin:${ps.plugin.id}:${ps.setting.id}`"
-          class="card"
-        >
-          <h2 class="panel-title">{{ ps.setting.title }}</h2>
-          <PluginView :plugin="ps.plugin" kind="settings" :id="ps.setting.id" />
+        <!-- plugin preferences (multi-level) -->
+        <section v-show="tab === 'plugin-prefs'" class="card">
+          <template v-if="!activePrefGroup">
+            <h2 class="panel-title">拓展程序首选项</h2>
+            <p class="md-muted panel-hint">
+              集中管理已启用拓展程序提供的首选项设置；点击任意拓展程序进入对应的设置页面。
+            </p>
+
+            <div v-if="!pluginPreferenceGroups.length" class="empty-state">
+              <p>暂无可配置的拓展程序首选项。</p>
+              <p class="md-muted tiny" style="margin-top: 6px">
+                已启用的拓展程序若注册了设置页面，会统一收纳在这里。
+              </p>
+              <button
+                v-if="canManagePlugins"
+                class="btn btn-tonal btn-sm"
+                style="margin-top: 14px"
+                @click="tab = 'plugins'"
+              >
+                <AppIcon name="extension" :size="16" />前往拓展程序
+              </button>
+            </div>
+
+            <div v-else class="pref-list">
+              <button
+                v-for="g in pluginPreferenceGroups"
+                :key="g.plugin.id"
+                type="button"
+                class="plugin-row pref-row"
+                @click="openPluginPref(g.plugin.id)"
+              >
+                <span class="pref-icon">
+                  <AppIcon :name="g.settings[0]?.icon || 'extension'" :size="20" />
+                </span>
+                <div class="plugin-row-main">
+                  <div class="plugin-name">
+                    <strong>{{ g.plugin.name }}</strong>
+                    <span class="md-muted">v{{ g.plugin.version }}</span>
+                    <span v-if="g.settings.length > 1" class="badge">{{ g.settings.length }} 项设置</span>
+                  </div>
+                  <p class="md-muted tiny">
+                    {{ g.settings.map((s) => s.title).join(' · ') }}
+                  </p>
+                </div>
+                <AppIcon name="chevron_right" :size="20" class="pref-chevron" />
+              </button>
+            </div>
+          </template>
+
+          <template v-else-if="activePrefSetting">
+            <div class="pref-header">
+              <div class="pref-breadcrumb">
+                <button type="button" class="btn btn-tonal btn-sm pref-back" @click="closePluginPref">
+                  <AppIcon name="arrow_back" :size="16" />返回
+                </button>
+                <nav class="pref-crumbs" aria-label="设置路径">
+                  <button type="button" class="pref-crumb-link" @click="closePluginPref">
+                    拓展程序首选项
+                  </button>
+                  <AppIcon name="chevron_right" :size="16" class="md-muted" />
+                  <span class="pref-crumb-current">{{ activePrefGroup.plugin.name }}</span>
+                  <span class="md-muted tiny">v{{ activePrefGroup.plugin.version }}</span>
+                </nav>
+              </div>
+            </div>
+
+            <div v-if="activePrefGroup.settings.length > 1" class="segmented pref-subtabs">
+              <button
+                v-for="s in activePrefGroup.settings"
+                :key="s.id"
+                type="button"
+                :class="{ active: activePrefSetting.id === s.id }"
+                @click="selectedPrefSettingId = s.id"
+              >
+                <AppIcon v-if="s.icon" :name="s.icon" :size="15" />
+                <span>{{ s.title }}</span>
+              </button>
+            </div>
+
+            <h2 class="panel-title pref-detail-title">{{ activePrefSetting.title }}</h2>
+            <div class="pref-detail-body">
+              <PluginView
+                :key="`${activePrefGroup.plugin.id}:${activePrefSetting.id}`"
+                :plugin="activePrefGroup.plugin"
+                kind="settings"
+                :id="activePrefSetting.id"
+              />
+            </div>
+          </template>
         </section>
 
         <!-- notifications -->
@@ -3505,7 +3650,117 @@ code.preview-val {
 .plugin-row-actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
   flex: none;
+}
+.pref-list {
+  display: flex;
+  flex-direction: column;
+}
+.pref-row {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  justify-content: flex-start;
+  transition: background-color var(--md-dur-short) var(--md-ease-standard),
+    border-color var(--md-dur-short) var(--md-ease-standard),
+    transform var(--md-dur-short) var(--md-ease-expressive);
+}
+.pref-row .plugin-row-main {
+  flex: 1;
+}
+.pref-row:hover {
+  border-color: var(--md-primary);
+  box-shadow: var(--md-elev-1);
+}
+.pref-row:active {
+  transform: scale(0.992);
+}
+.pref-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--md-shape-md);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+.pref-chevron {
+  flex: none;
+  color: var(--md-on-surface-variant);
+  transition: transform var(--md-dur-short) var(--md-ease-expressive),
+    color var(--md-dur-short) var(--md-ease-standard);
+}
+.pref-row:hover .pref-chevron {
+  transform: translateX(3px);
+  color: var(--md-primary);
+}
+.pref-header {
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
+}
+.pref-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pref-back {
+  flex: none;
+}
+.pref-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+.pref-crumb-link {
+  border: none;
+  background: none;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: var(--md-shape-xs);
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--md-dur-short) var(--md-ease-standard),
+    color var(--md-dur-short) var(--md-ease-standard);
+}
+.pref-crumb-link:hover {
+  color: var(--md-primary);
+  background: color-mix(in srgb, var(--md-primary) 8%, transparent);
+}
+.pref-crumb-current {
+  font-weight: 700;
+  color: var(--md-on-surface);
+}
+.pref-subtabs {
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-bottom: 18px;
+}
+.pref-subtabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pref-detail-title {
+  margin-bottom: 16px;
+}
+.pref-detail-body {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .plugin-row {
+    flex-wrap: wrap;
+  }
+  .pref-row {
+    flex-wrap: nowrap;
+  }
 }
 .notif-plugin-list {
   margin-top: 16px;

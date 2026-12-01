@@ -22,12 +22,15 @@ import { toasts, dismissToast } from '@/stores/toast'
 </template>
 
 <style scoped>
+.toast-move {
+  transition: transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
+}
 .toast-leave-active {
-  transition: opacity var(--md-dur-short) var(--md-ease-standard),
-    transform var(--md-dur-short) var(--md-ease-standard);
+  transition: opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    transform var(--md-dur-effects-fast) var(--md-ease-effects-fast);
 }
 .toast-leave-to {
   opacity: 0;
-  transform: translateY(10px);
+  transform: translateY(10px) scale(0.96);
 }
 </style>

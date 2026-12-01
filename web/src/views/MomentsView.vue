@@ -286,12 +286,20 @@ function openLightbox(images: string[], index: number) {
   margin-bottom: 20px;
   padding: 18px;
   background: var(--card-bg);
-  border: var(--card-border, 1px solid color-mix(in srgb, var(--md-outline-variant) 50%, transparent));
+  border: var(--card-border);
   border-radius: var(--card-radius, var(--md-shape-2xl));
   box-shadow: var(--card-shadow);
   scroll-margin-top: 96px;
-  transition: transform var(--md-dur-medium) var(--md-ease-expressive),
-    box-shadow var(--md-dur-medium) var(--md-ease-standard);
+  animation: moment-enter var(--md-dur-spatial-default) var(--md-spring-std-spatial-default) backwards;
+  transition: background-color var(--md-dur-effects-default) var(--md-ease-effects-default),
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    box-shadow var(--md-dur-effects-default) var(--md-ease-effects-default);
+}
+@keyframes moment-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
 }
 .moment-card.flash {
   animation: moment-flash 1.3s var(--md-ease-standard) 1;
@@ -320,7 +328,7 @@ function openLightbox(images: string[], index: number) {
   }
 }
 .moment-card:hover {
-  transform: translateY(-3px);
+  background: color-mix(in srgb, var(--md-on-surface) 4%, var(--card-bg));
   box-shadow: var(--md-elev-2);
 }
 .moment-text {

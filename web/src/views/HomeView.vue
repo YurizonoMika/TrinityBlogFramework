@@ -614,6 +614,8 @@ function toggleProvider(p: string) {
   margin-bottom: 20px;
 }
 .type-option {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -625,14 +627,20 @@ function toggleProvider(p: string) {
   text-align: left;
   cursor: pointer;
   color: var(--md-on-surface);
-  transition: border-color var(--md-dur-short) var(--md-ease-standard),
-    background-color var(--md-dur-short) var(--md-ease-standard);
+  transition: border-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
 .type-option:hover {
-  background: color-mix(in srgb, var(--md-on-surface) 5%, transparent);
+  background: color-mix(in srgb, var(--md-on-surface) 6%, transparent);
+}
+.type-option:active {
+  transform: scale(0.97);
 }
 .type-option.active {
   border-color: var(--md-primary);
+  border-radius: var(--md-shape-2xl);
   background: var(--md-secondary-container);
   color: var(--md-on-secondary-container);
 }

@@ -175,15 +175,23 @@ onUnmounted(() => {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.notif-panel-enter-active,
-.notif-panel-leave-active {
-  transition: opacity var(--md-dur-short) var(--md-ease-standard),
-    transform var(--md-dur-short) var(--md-ease-standard);
+.notif-panel-enter-active {
+  transform-origin: top right;
+  transition: opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
-.notif-panel-enter-from,
+.notif-panel-leave-active {
+  transform-origin: top right;
+  transition: opacity var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    transform var(--md-dur-effects-fast) var(--md-ease-effects-fast);
+}
+.notif-panel-enter-from {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.92);
+}
 .notif-panel-leave-to {
   opacity: 0;
-  transform: translateY(-6px);
+  transform: translateY(-4px) scale(0.96);
 }
 
 @media (max-width: 640px) {

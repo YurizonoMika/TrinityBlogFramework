@@ -214,15 +214,19 @@ function statusLabel(s: Post['status']) {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 48px;
-  padding: 0 16px;
+  height: 52px;
+  padding: 0 18px;
   border-radius: var(--md-shape-full);
   background: var(--md-surface-container-high);
   color: var(--md-on-surface-variant);
   min-width: 240px;
   flex: 1;
   max-width: 360px;
-  transition: box-shadow var(--md-dur-short) var(--md-ease-standard);
+  transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
+    box-shadow var(--md-dur-effects-fast) var(--md-ease-effects-fast);
+}
+.search:hover {
+  background: color-mix(in srgb, var(--md-on-surface) 6%, var(--md-surface-container-high));
 }
 .search:focus-within {
   box-shadow: 0 0 0 2px var(--md-primary);
@@ -248,16 +252,27 @@ function statusLabel(s: Post['status']) {
   display: flex;
   flex-direction: column;
   background: var(--card-bg);
-  border: var(--card-border, 1px solid color-mix(in srgb, var(--md-outline-variant) 50%, transparent));
+  border: var(--card-border);
   border-radius: var(--card-radius, var(--md-shape-2xl));
   box-shadow: var(--card-shadow);
   overflow: hidden;
-  transition: transform var(--md-dur-medium) var(--md-ease-expressive),
-    box-shadow var(--md-dur-medium) var(--md-ease-standard);
+  animation: post-enter var(--md-dur-spatial-default) var(--md-spring-std-spatial-default) backwards;
+  transition: background-color var(--md-dur-effects-default) var(--md-ease-effects-default),
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    box-shadow var(--md-dur-effects-default) var(--md-ease-effects-default);
+}
+@keyframes post-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
 }
 .post-card:hover {
-  transform: translateY(-4px);
+  background: color-mix(in srgb, var(--md-on-surface) 4%, var(--card-bg));
   box-shadow: var(--md-elev-2);
+}
+.post-card:active {
+  transform: scale(0.99);
 }
 .post-card.hidden {
   opacity: 0.72;
