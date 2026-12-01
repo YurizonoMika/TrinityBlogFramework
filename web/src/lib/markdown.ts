@@ -78,6 +78,13 @@ function createRenderer(usedIds: Set<string>) {
     return `<h${depth} id="${attr(id)}">${this.parser.parseInline(tokens)}</h${depth}>\n`
   }
 
+  // Wrap Markdown tables in a horizontal scroll container so wide tables stay
+  // readable on narrow viewports instead of squeezing columns into vertical strips.
+  renderer.table = function (this: any, token: any) {
+    const html = marked.Renderer.prototype.table.call(this, token)
+    return `<div class="md-table-wrap">${html}</div>\n`
+  }
+
   return renderer
 }
 

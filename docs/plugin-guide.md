@@ -334,6 +334,9 @@ plugin.shared.readJSON(name, fallback) / writeJSON(name, obj)
 - 自动继承站点 `--md-*` 设计令牌，因此自动适配主题与 Material You 动态取色。
 - 支持 `{{ path.to.value }}` 插值（数据来自数据源）。
 - 服务端与客户端都会**清洗模板**：`<script>`、`on*` 事件属性、`javascript:` URL 会被移除。
+- 内置响应式表格样式：
+  - 将多列宽表格包裹在 `<div class="table-wrap"><table>...</table></div>` 中，窄屏会自动横向滚动并保留表头不折行；
+  - 管理/列表类表格可直接给 `<table>` 加 `table-cards` 类（配合单元格 `data-primary`、`data-label="列名"`、`data-actions` 属性），在窄屏（≤ 680px）会自动转为 MD3 堆叠卡片列表。
 
 ```html
 <div class="card">

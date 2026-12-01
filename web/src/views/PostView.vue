@@ -444,17 +444,6 @@ async function doDelete() {
   background: var(--md-outline-variant);
   margin: 2em 0;
 }
-.md-content :deep(table) {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1.2em 0;
-}
-.md-content :deep(th),
-.md-content :deep(td) {
-  border: 1px solid var(--md-outline-variant);
-  padding: 8px 12px;
-  text-align: left;
-}
 .post-tags {
   display: flex;
   gap: 8px;

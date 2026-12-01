@@ -83,7 +83,7 @@ function scheduleLoad() {
 }
 
 const FRAMEWORK_CSS = `
-  :host { display: block; color: var(--md-on-surface); font-family: var(--md-font, system-ui, sans-serif); }
+  :host { display: block; color: var(--md-on-surface); font-family: var(--md-font, system-ui, sans-serif); overflow-wrap: normal; word-break: normal; }
   * { box-sizing: border-box; }
   h1,h2,h3 { margin: 0 0 .4em; line-height: 1.25; }
   p { margin: .5em 0; color: var(--md-on-surface-variant); }
@@ -97,11 +97,32 @@ const FRAMEWORK_CSS = `
   .btn-sm { min-height: 32px; padding: 0 12px; font-size: .82rem; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: .8rem; border: none; cursor: pointer; }
   .chip.active { background: var(--md-primary); color: var(--md-on-primary); }
-  .badge { display: inline-flex; padding: 2px 8px; border-radius: var(--md-shape-full); font-size: .68rem; font-weight: 700; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+  .badge { display: inline-flex; padding: 2px 8px; border-radius: var(--md-shape-full); font-size: .68rem; font-weight: 700; background: var(--md-secondary-container); color: var(--md-on-secondary-container); white-space: nowrap; }
   input, select, textarea { font: inherit; color: inherit; }
   code, pre { font-family: var(--md-font-mono, monospace); background: var(--md-surface-container-high); border-radius: 8px; }
   code { padding: 2px 6px; }
   pre { padding: 12px; overflow: auto; }
+  .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-lg, 16px); background: var(--md-surface-container-low); }
+  .table-wrap > table { width: max-content; min-width: 100%; margin: 0; border: none; border-radius: 0; }
+  :where(table) { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+  :where(th, td) { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--md-outline-variant); vertical-align: middle; overflow-wrap: break-word; }
+  :where(th) { color: var(--md-on-surface-variant); font-weight: 600; white-space: nowrap; }
+  :where(tbody tr:last-child td) { border-bottom: none; }
+  @media (max-width: 680px) {
+    :where(table:not(.table-cards)) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    :where(table:not(.table-cards)) :where(th, td) { white-space: nowrap; }
+    table.table-cards, table.table-cards thead, table.table-cards tbody, table.table-cards tr, table.table-cards td { display: block; width: 100%; }
+    table.table-cards thead { display: none; }
+    table.table-cards tbody { display: flex; flex-direction: column; gap: 10px; }
+    table.table-cards tr { background: var(--md-surface-container-low); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-lg, 16px); padding: 12px 14px; }
+    table.table-cards td { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed color-mix(in srgb, var(--md-outline-variant) 55%, transparent); text-align: right; }
+    table.table-cards td:last-child { border-bottom: none; }
+    table.table-cards td::before { content: attr(data-label); color: var(--md-on-surface-variant); font-size: 0.78rem; font-weight: 600; flex: none; text-align: left; }
+    table.table-cards td[data-primary] { display: block; text-align: left; padding: 0 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--md-outline-variant); font-size: 0.96rem; font-weight: 600; }
+    table.table-cards td[data-primary]::before { display: none; }
+    table.table-cards td[data-actions] { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 10px 0 0; margin-top: 4px; border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent); border-bottom: none; }
+    table.table-cards td[data-actions]::before { display: none; }
+  }
 `
 
 function unwrap(r: any) {
