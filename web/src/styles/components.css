@@ -6,6 +6,7 @@
 .btn {
   --btn-bg: transparent;
   --btn-fg: var(--md-primary);
+  --_btn-r: min(var(--btn-radius), 20px);
   position: relative;
   overflow: hidden;
   display: inline-flex;
@@ -15,7 +16,7 @@
   min-height: 40px;
   padding: 0 22px;
   border: none;
-  border-radius: var(--btn-radius);
+  border-radius: var(--_btn-r);
   background: var(--btn-bg);
   color: var(--btn-fg);
   font-size: 0.92rem;
@@ -26,7 +27,7 @@
   transition: box-shadow var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast);
+    border-radius 220ms var(--md-spring-std-spatial-fast);
 }
 .btn::after {
   content: '';
@@ -98,12 +99,14 @@
 }
 
 .btn-sm {
+  --_btn-r: min(var(--btn-radius), 16px);
   min-height: 32px;
   padding: 0 14px;
   font-size: 0.82rem;
 }
 
 .icon-btn {
+  --_icon-r: min(var(--icon-btn-radius), 20px);
   position: relative;
   overflow: hidden;
   display: inline-grid;
@@ -111,13 +114,13 @@
   width: 40px;
   height: 40px;
   border: none;
-  border-radius: var(--icon-btn-radius);
+  border-radius: var(--_icon-r);
   background: transparent;
   color: var(--md-on-surface-variant);
   cursor: pointer;
   transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast);
+    border-radius 220ms var(--md-spring-std-spatial-fast);
 }
 .icon-btn:hover {
   background: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
@@ -141,6 +144,7 @@
   background: color-mix(in srgb, var(--md-on-secondary-container) 8%, var(--md-secondary-container));
 }
 .icon-btn.sm {
+  --_icon-r: min(var(--icon-btn-radius), 16px);
   width: 32px;
   height: 32px;
 }
@@ -166,7 +170,7 @@
   transition: box-shadow var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast);
+    border-radius 220ms var(--md-spring-std-spatial-fast);
 }
 .fab:hover {
   transform: translateY(-2px);
@@ -393,7 +397,7 @@
   cursor: pointer;
   transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     border-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast),
+    border-radius 220ms var(--md-spring-std-spatial-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
 .chip:hover {
@@ -404,7 +408,7 @@
   background: var(--md-secondary-container);
   color: var(--md-on-secondary-container);
   border-color: transparent;
-  border-radius: var(--chip-radius-selected, var(--md-shape-full));
+  border-radius: min(var(--chip-radius-selected, 16px), 16px);
   font-weight: 600;
 }
 .chip.static {
@@ -418,7 +422,7 @@
 .segmented {
   display: inline-flex;
   padding: 4px;
-  border-radius: var(--segment-radius);
+  border-radius: calc(min(var(--segment-radius), 18px) + 4px);
   background: var(--md-surface-container);
   border: 1px solid var(--md-outline-variant);
   gap: 3px;
@@ -440,7 +444,7 @@
   cursor: pointer;
   transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast),
+    border-radius 220ms var(--md-spring-std-spatial-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
 .segmented button:hover {
@@ -449,7 +453,7 @@
 .segmented button.active {
   background: var(--md-secondary-container);
   color: var(--md-on-secondary-container);
-  border-radius: var(--segment-radius);
+  border-radius: min(var(--segment-radius), 18px);
 }
 
 /* ---------- dialog / scrim ---------- */

@@ -61,19 +61,19 @@
 
   /* ---- themeable component hooks (themes override these) ---- */
   --btn-radius: var(--md-shape-full);
-  --btn-radius-pressed: var(--md-shape-md);
+  --btn-radius-pressed: 10px;
   --icon-btn-radius: var(--md-shape-full);
-  --icon-btn-radius-pressed: var(--md-shape-md);
+  --icon-btn-radius-pressed: 10px;
   --card-radius: var(--md-shape-2xl);
   --chip-radius: var(--md-shape-sm);
-  --chip-radius-selected: var(--md-shape-full);
+  --chip-radius-selected: 16px;
   --segment-radius: var(--md-shape-full);
   --field-radius: var(--md-shape-xs);
   --menu-radius: var(--md-shape-md);
   --dialog-radius: var(--md-shape-2xl);
   --fab-radius: var(--md-shape-lg);
   --fab-radius-hover: var(--md-shape-xl);
-  --fab-radius-pressed: var(--md-shape-md);
+  --fab-radius-pressed: 10px;
   --snackbar-radius: var(--md-shape-xs);
   --badge-radius: var(--md-shape-full);
   --switch-radius: var(--md-shape-full);
