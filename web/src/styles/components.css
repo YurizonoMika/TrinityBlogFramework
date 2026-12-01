@@ -6,7 +6,6 @@
 .btn {
   --btn-bg: transparent;
   --btn-fg: var(--md-primary);
-  --_btn-r: min(var(--btn-radius), 20px);
   position: relative;
   overflow: hidden;
   display: inline-flex;
@@ -16,7 +15,7 @@
   min-height: 40px;
   padding: 0 22px;
   border: none;
-  border-radius: var(--_btn-r);
+  border-radius: var(--btn-radius);
   background: var(--btn-bg);
   color: var(--btn-fg);
   font-size: 0.92rem;
@@ -25,9 +24,7 @@
   cursor: pointer;
   white-space: nowrap;
   transition: box-shadow var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius 220ms var(--md-spring-std-spatial-fast);
+    background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast);
 }
 .btn::after {
   content: '';
@@ -44,9 +41,6 @@
 }
 .btn:active::after {
   opacity: 0.12;
-}
-.btn:active {
-  border-radius: var(--btn-radius-pressed);
 }
 .btn:disabled {
   opacity: 0.38;
@@ -99,14 +93,12 @@
 }
 
 .btn-sm {
-  --_btn-r: min(var(--btn-radius), 16px);
   min-height: 32px;
   padding: 0 14px;
   font-size: 0.82rem;
 }
 
 .icon-btn {
-  --_icon-r: min(var(--icon-btn-radius), 20px);
   position: relative;
   overflow: hidden;
   display: inline-grid;
@@ -114,20 +106,17 @@
   width: 40px;
   height: 40px;
   border: none;
-  border-radius: var(--_icon-r);
+  border-radius: var(--icon-btn-radius);
   background: transparent;
   color: var(--md-on-surface-variant);
   cursor: pointer;
-  transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius 220ms var(--md-spring-std-spatial-fast);
+  transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast);
 }
 .icon-btn:hover {
   background: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
 }
 .icon-btn:active {
   background: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
-  border-radius: var(--icon-btn-radius-pressed, var(--md-shape-md));
 }
 .icon-btn.filled {
   background: var(--md-primary);
@@ -144,7 +133,6 @@
   background: color-mix(in srgb, var(--md-on-secondary-container) 8%, var(--md-secondary-container));
 }
 .icon-btn.sm {
-  --_icon-r: min(var(--icon-btn-radius), 16px);
   width: 32px;
   height: 32px;
 }
@@ -169,19 +157,16 @@
   box-shadow: var(--md-elev-3);
   transition: box-shadow var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius 220ms var(--md-spring-std-spatial-fast);
+    transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
 .fab:hover {
   transform: translateY(-2px);
   box-shadow: var(--md-elev-4);
   background: color-mix(in srgb, var(--md-on-primary-container) 8%, var(--md-primary-container));
-  border-radius: var(--fab-radius-hover);
   text-decoration: none;
 }
 .fab:active {
   box-shadow: var(--md-elev-2);
-  border-radius: var(--fab-radius-pressed, var(--md-shape-md));
 }
 
 /* ---------- cards ---------- */
