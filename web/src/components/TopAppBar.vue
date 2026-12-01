@@ -366,10 +366,10 @@ onUnmounted(() => {
   object-fit: cover;
   flex: none;
   background: var(--md-surface-container-high);
-  transition: border-radius var(--md-dur-medium) var(--md-ease-expressive);
+  transition: border-radius var(--md-dur-medium) var(--md-spring-std-spatial-default);
 }
 .brand:hover .brand-logo {
-  border-radius: var(--md-shape-full);
+  border-radius: 20px;
 }
 .nav {
   display: flex;

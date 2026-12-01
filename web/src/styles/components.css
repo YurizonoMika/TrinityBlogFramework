@@ -26,7 +26,7 @@
   transition: box-shadow var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
+    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast);
 }
 .btn::after {
   content: '';
@@ -118,7 +118,7 @@
   cursor: pointer;
   transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
+    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast);
 }
 .icon-btn:hover {
   background: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
@@ -168,7 +168,7 @@
   transition: box-shadow var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
+    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast);
 }
 .fab:hover {
   transform: translateY(-2px);
@@ -396,7 +396,7 @@
   cursor: pointer;
   transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     border-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
 .chip:hover {
@@ -449,7 +449,7 @@
   cursor: pointer;
   transition: background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
 .segmented button:hover {

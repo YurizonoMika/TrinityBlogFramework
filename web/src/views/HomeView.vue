@@ -629,7 +629,7 @@ function toggleProvider(p: string) {
   color: var(--md-on-surface);
   transition: border-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
     background-color var(--md-dur-effects-fast) var(--md-ease-effects-fast),
-    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast);
 }
 .type-option:hover {

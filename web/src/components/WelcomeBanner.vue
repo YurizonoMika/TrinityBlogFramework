@@ -236,11 +236,11 @@ useParallax(bgRef, 0.3, 140)
   place-items: center;
   box-shadow: var(--md-elev-3);
   border: 6px solid var(--md-surface-container-lowest);
-  transition: border-radius var(--md-dur-spatial-default) var(--md-spring-spatial-default),
+  transition: border-radius var(--md-dur-spatial-default) var(--md-spring-std-spatial-default),
     transform var(--md-dur-spatial-default) var(--md-spring-spatial-default);
 }
 .portrait-ring:hover {
-  border-radius: var(--md-shape-full);
+  border-radius: 140px;
   transform: scale(1.03);
 }
 .portrait-ring img {

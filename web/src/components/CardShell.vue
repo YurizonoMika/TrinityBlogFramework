@@ -92,7 +92,7 @@ const TYPE_META: Record<string, { icon: string; label: string }> = {
   animation: card-enter var(--md-dur-spatial-default) var(--md-spring-std-spatial-default) backwards;
   transition: box-shadow var(--md-dur-effects-default) var(--md-ease-effects-default),
     transform var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
-    border-radius var(--md-dur-spatial-fast) var(--md-spring-spatial-fast),
+    border-radius var(--md-dur-short) var(--md-spring-std-spatial-fast),
     border-color var(--md-dur-effects-default) var(--md-ease-effects-default),
     opacity var(--md-dur-effects-default) var(--md-ease-effects-default);
 }
