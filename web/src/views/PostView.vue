@@ -10,6 +10,7 @@ import PluginModule from '@/components/PluginModule.vue'
 import MiniAppCard from '@/components/MiniAppCard.vue'
 import { api } from '@/lib/api'
 import { renderMarkdown } from '@/lib/markdown'
+import { splitEmbeds } from '@/lib/miniappUtils'
 import { formatDate, readingTime } from '@/lib/format'
 import { auth } from '@/stores/auth'
 import { setPageTitle } from '@/stores/site'
@@ -24,46 +25,17 @@ const loading = ref(true)
 const notFound = ref(false)
 const confirmOpen = ref(false)
 
-// embedded content: `[[plugin:id/module]]` and `[[miniapp:id]]`, both with an
-// optional `|{...}` JSON props suffix
-const EMBED_RE = /\[\[(?:plugin:([a-z0-9-]+)\/([\w-]+)|miniapp:([a-z0-9-]+))(?:\|(\{[\s\S]*?\}))?\]\]/g
-
+// embedded content: `[[plugin:id/module]]` and `[[miniapp:id]]` with optional
+// `|{...}` JSON props — shared balanced-brace parser (nested objects safe)
 const segments = computed(() => {
-  const content = post.value?.content || ''
-  const out: (
-    | { type: 'md'; html: string }
-    | { type: 'module'; pluginId: string; moduleId: string; props: unknown }
-    | { type: 'miniapp'; pluginId: string; props: unknown }
-  )[] = []
-  let last = 0
-  let match: RegExpExecArray | null
   // one set per post so duplicate headings across markdown segments still get
   // unique ids
   const usedHeadingIds = new Set<string>()
-  EMBED_RE.lastIndex = 0
-  while ((match = EMBED_RE.exec(content))) {
-    if (match.index > last) {
-      out.push({
-        type: 'md',
-        html: renderMarkdown(content.slice(last, match.index), usedHeadingIds),
-      })
-    }
-    let props: unknown = null
-    if (match[4]) {
-      try {
-        props = JSON.parse(match[4])
-      } catch {
-        props = null
-      }
-    }
-    if (match[3]) out.push({ type: 'miniapp', pluginId: match[3], props })
-    else out.push({ type: 'module', pluginId: match[1], moduleId: match[2], props })
-    last = match.index + match[0].length
-  }
-  if (last < content.length) {
-    out.push({ type: 'md', html: renderMarkdown(content.slice(last), usedHeadingIds) })
-  }
-  return out
+  return splitEmbeds(post.value?.content || '').map((seg) =>
+    seg.type === 'md'
+      ? { type: 'md' as const, html: renderMarkdown(seg.text, usedHeadingIds) }
+      : seg
+  )
 })
 const authorInitial = computed(() =>
   (post.value?.author_name || post.value?.author_username || 'A').trim().charAt(0).toUpperCase()

@@ -95,6 +95,8 @@ export interface MiniappMeta {
   launch: 'card' | 'fullscreen' | 'both'
   /** app requests browser-fullscreen support (shell title bar toggle) */
   fullscreen?: boolean
+  /** shell body layout: padded (default) or edge-to-edge bleed for canvases */
+  layout?: 'padded' | 'bleed'
 }
 
 export interface RuntimePlugin {

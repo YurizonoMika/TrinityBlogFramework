@@ -8,21 +8,49 @@ import type { RuntimePlugin } from '@/lib/types'
 interface MiniappShellState {
   plugin: RuntimePlugin | null
   title: string
+  /** JSON props from `[[miniapp:id|{...}]]`, forwarded to the app as data */
+  data: unknown
 }
 
 export const miniappShell = reactive<MiniappShellState>({
   plugin: null,
   title: '',
+  data: null,
 })
 
-export function launchMiniapp(plugin: RuntimePlugin) {
+/** Close guard registered by the running app via api.onBeforeClose(). */
+let closeGuard: (() => boolean | Promise<boolean>) | null = null
+
+export function setMiniappCloseGuard(fn: (() => boolean | Promise<boolean>) | null) {
+  closeGuard = fn
+}
+
+export function launchMiniapp(
+  plugin: RuntimePlugin,
+  opts?: { data?: unknown; title?: string }
+) {
   miniappShell.plugin = plugin
-  miniappShell.title = plugin.name
+  miniappShell.title = String(opts?.title || '').trim() || plugin.name
+  miniappShell.data = opts?.data ?? null
 }
 
 export function closeMiniapp() {
   miniappShell.plugin = null
   miniappShell.title = ''
+  miniappShell.data = null
+  closeGuard = null
+}
+
+/** User-initiated close (× / Esc / back): asks the app's guard first. */
+export async function requestCloseMiniapp() {
+  if (closeGuard) {
+    try {
+      if ((await closeGuard()) === false) return
+    } catch {
+      /* a broken guard must not trap the user */
+    }
+  }
+  closeMiniapp()
 }
 
 /** api.setTitle() from inside a running miniapp. */

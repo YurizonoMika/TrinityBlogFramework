@@ -281,23 +281,45 @@ function miniappMeta(manifest) {
     // the app requests browser-fullscreen support: the shell shows a
     // fullscreen toggle in its title bar (Fullscreen API)
     fullscreen: m.fullscreen === true,
+    // shell body layout: edge-to-edge for canvas / game apps
+    layout: m.layout === 'bleed' ? 'bleed' : 'padded',
   }
 }
 
 /** Strict validation used at install time so bad manifests fail early. */
-function validateMiniappManifest(manifest) {
+function validateMiniappManifest(manifest, zip = null, rootPrefix = '') {
   if (manifest.type !== undefined && manifest.type !== 'plugin' && manifest.type !== 'miniapp') {
     throw new Error('plugin.json 的 type 只能是 "plugin" 或 "miniapp"')
   }
   if (manifest.miniapp === undefined) return
-  if (typeof manifest.miniapp !== 'object' || manifest.miniapp === null || Array.isArray(manifest.miniapp)) {
+  const m = manifest.miniapp
+  if (typeof m !== 'object' || m === null || Array.isArray(m)) {
     throw new Error('plugin.json 的 miniapp 必须是对象')
   }
-  if (manifest.miniapp.launch !== undefined && !MINIAPP_LAUNCH_MODES.includes(manifest.miniapp.launch)) {
+  if (m.launch !== undefined && !MINIAPP_LAUNCH_MODES.includes(m.launch)) {
     throw new Error(`miniapp.launch 只能是 ${MINIAPP_LAUNCH_MODES.join(' / ')}`)
   }
-  if (manifest.miniapp.fullscreen !== undefined && typeof manifest.miniapp.fullscreen !== 'boolean') {
+  if (m.fullscreen !== undefined && typeof m.fullscreen !== 'boolean') {
     throw new Error('miniapp.fullscreen 必须是布尔值')
+  }
+  if (m.launch === 'card' && m.fullscreen === true) {
+    throw new Error('miniapp.launch 为 card 时不能同时声明 fullscreen: true（语义冲突）')
+  }
+  if (m.layout !== undefined && m.layout !== 'padded' && m.layout !== 'bleed') {
+    throw new Error('miniapp.layout 只能是 "padded" 或 "bleed"')
+  }
+  if (m.accent !== undefined && !/^#[0-9a-fA-F]{6}$/.test(String(m.accent))) {
+    throw new Error('miniapp.accent 必须是 #rrggbb 格式的颜色')
+  }
+  if (m.icon !== undefined) {
+    const icon = String(m.icon)
+    if (icon.includes('..')) {
+      throw new Error('miniapp.icon 路径不允许包含 ..')
+    }
+    // asset-like icons (contain '/' or '.') must exist in the package
+    if (zip && /[/.]/.test(icon) && !zip.getEntry(rootPrefix + icon.replace(/^\/+/, ''))) {
+      throw new Error(`miniapp.icon 指向的文件不存在：${icon}`)
+    }
   }
 }
 
@@ -428,7 +450,7 @@ export function parsePluginPackage(buffer) {
   const id = String(manifest.id || '').trim()
   if (!ID_RE.test(id)) throw new Error('plugin.json 的 id 无效（只允许小写字母、数字、连字符）')
   if (!manifest.name) throw new Error('plugin.json 缺少 name')
-  validateMiniappManifest(manifest)
+  validateMiniappManifest(manifest, zip, rootPrefix)
   normalizeApiDeclarations(manifest)
   return { zip, manifest, id, rootPrefix }
 }

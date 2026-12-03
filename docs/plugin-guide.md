@@ -631,7 +631,18 @@ api.data(source, query)
 api.storage.{url, list, upload, replace, remove, removeBefore}
 api.close()          # 关闭全屏小程序壳（内嵌时无操作，SDK ≥ 1.5.0）
 api.setTitle(title)  # 设置全屏壳标题（内嵌时无操作，SDK ≥ 1.5.0）
+api.asset(relPath)   # 包内资产 URL（自动 rev 缓存破坏 + owner 作用域，SDK ≥ 1.7.0）
+api.onBeforeClose(fn) # 注册退出守卫：返回 false 否决用户关闭（×/Esc/返回键）；
+                      # 传 null 注销。api.close() 不受守卫限制（SDK ≥ 1.7.0）
 ```
+
+### 深度链接与退出保护（SDK ≥ 1.7.0）
+
+- 启动小程序会向当前 URL 追加 `?app=<id>`，可直接分享；浏览器返回键自动关闭小程序。
+- 离开页面或切换用户作用域时运行中的小程序自动关闭。
+- Esc 关闭壳时会避开更高层弹窗（`api.dialog.*` 打开中、或应用自身 `preventDefault` 了按键），
+  并先询问 `api.onBeforeClose` 守卫——带编辑状态的应用可据此拦截误关闭。
+- `[[miniapp:id|{...}]]` 的 JSON 参数支持嵌套对象（平衡括号解析），内嵌与全屏启动均生效。
 
 ---
 
@@ -668,7 +679,10 @@ api.setTitle(title)  # 设置全屏壳标题（内嵌时无操作，SDK ≥ 1.5.
 | `miniapp.accent` | 可选 `#rrggbb`，卡片图标底色；缺省跟随主题 |
 | `miniapp.summary` | 卡片简介；缺省用 `description` |
 | `miniapp.launch` | `card`（仅内嵌展开）/ `fullscreen`（仅全屏）/ `both`（默认，两者皆可） |
-| `miniapp.fullscreen` | `true` 时申请浏览器全屏支持（SDK ≥ 1.6.0）：全屏壳标题栏出现全屏切换按钮，调用 Fullscreen API 隐藏浏览器边框；不支持的环境（如 iPhone Safari）自动隐藏按钮。缺省 `false` |
+| `miniapp.fullscreen` | `true` 时申请浏览器全屏支持（SDK ≥ 1.6.0）：全屏壳标题栏出现全屏切换按钮，调用 Fullscreen API 隐藏浏览器边框；不支持的环境（如 iPhone Safari）自动隐藏按钮。缺省 `false`。与 `launch: "card"` 互斥 |
+| `miniapp.layout` | `"padded"`（默认，壳内留白）/ `"bleed"`（贴边占满、无内边距与外层滚动，适合画布 / 游戏类，SDK ≥ 1.7.0） |
+| `miniapp.accent` | 必须为 `#rrggbb`，安装时校验 |
+| `miniapp.icon` | 资产路径不得含 `..`，且安装时校验文件存在于包内 |
 
 小程序的界面就是插件自己的 `ui.ux` / `ui.js`，以 `kind: "miniapp"` 挂载；
 **无需** `registerPostModule` / `registerWidget` 等注册。

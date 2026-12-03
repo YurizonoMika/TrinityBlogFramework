@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/lib/api'
-import { auth } from '@/stores/auth'
+import { auth, isAdmin } from '@/stores/auth'
 import { theme } from '@/stores/theme'
 import { pushLocalNotification } from '@/stores/notifications'
 import { alertDialog, confirmDialog, promptDialog } from '@/stores/dialog'
@@ -17,9 +17,10 @@ const props = defineProps<{
   data?: unknown
   kind?: 'widget' | 'page' | 'module' | 'overlay' | 'topbar' | 'footer' | 'editor-tool' | 'settings' | 'notification-settings' | 'miniapp'
   id?: string
-  /** miniapp shell bridge: api.close() / api.setTitle() */
+  /** miniapp shell bridge: api.close() / api.setTitle() / api.onBeforeClose() */
   onClose?: () => void
   onTitle?: (title: string) => void
+  onBeforeClose?: (fn: (() => boolean | Promise<boolean>) | null) => void
   /** mounted inside the fullscreen miniapp shell: fill the available space */
   fullscreen?: boolean
   /** when to mount the plugin: immediately, when scrolled near, or when idle */
@@ -164,8 +165,19 @@ function makeApi(pluginId: string, owner: string) {
     pluginId,
     owner,
     get isAdmin() {
-      return Boolean(auth.user)
+      return isAdmin()
     },
+    /** bundled asset URL with rev cache-busting + owner scoping */
+    asset: (relPath: string) => {
+      const clean = String(relPath || '').replace(/^\/+/, '')
+      const enc = clean.split('/').map(encodeURIComponent).join('/')
+      const params = new URLSearchParams({ rev: props.plugin.rev })
+      if (owner) params.set('username', owner)
+      return `/api${base}/asset/${enc}?${params.toString()}`
+    },
+    /** register a close guard for the fullscreen shell (false vetoes close) */
+    onBeforeClose: (fn: (() => boolean | Promise<boolean>) | null) =>
+      props.onBeforeClose?.(fn),
     editor: props.editor,
     dialog: {
       confirm: (opts: any) => confirmDialog(opts),
@@ -252,7 +264,12 @@ function stripScripts(html: string): string {
   return out
 }
 
+// monotonic load token: every await checkpoint verifies the load is still
+// current, so unmount / plugin switches can never mount a stale instance
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = ''
   cleanup?.()
@@ -266,6 +283,7 @@ async function load() {
       const res = await api<{ data: unknown }>(
         `/plugins/${props.plugin.id}/data/${source}${owner ? `?username=${encodeURIComponent(owner)}` : ''}`
       )
+      if (seq !== loadSeq) return
       data = res.data
     }
     resolvedData.value = data
@@ -275,10 +293,12 @@ async function load() {
           `/plugins/${props.plugin.id}/ui?rev=${encodeURIComponent(props.plugin.rev)}${ownerQs}`
         )
       : ''
+    if (seq !== loadSeq) return
 
     loading.value = false
     if (props.plugin.hasUi || props.plugin.hasJs) {
       await nextTick()
+      if (seq !== loadSeq) return
       const host = hostRef.value
       if (host) {
         const root = host.shadowRoot || host.attachShadow({ mode: 'open' })
@@ -294,8 +314,9 @@ async function load() {
             const mod = await import(
               /* @vite-ignore */ `/api/plugins/${props.plugin.id}/asset/ui.js?rev=${encodeURIComponent(props.plugin.rev)}${ownerQs}`
             )
+            if (seq !== loadSeq) return
             if (typeof mod?.mount === 'function') {
-              cleanup = mod.mount({
+              const returned = mod.mount({
                 pluginId: props.plugin.id,
                 kind: props.kind || 'widget',
                 id: props.id || '',
@@ -306,9 +327,22 @@ async function load() {
                 data: resolvedData.value,
                 api: makeApi(props.plugin.id, owner),
               })
+              if (seq !== loadSeq) {
+                // superseded while mounting — tear the fresh instance down
+                try {
+                  if (typeof returned === 'function') returned()
+                } catch {
+                  /* noop */
+                }
+                return
+              }
+              cleanup = typeof returned === 'function' ? returned : undefined
             }
-          } catch (e) {
+          } catch (e: any) {
             console.error(`[plugin:${props.plugin.id}] ui.js failed`, e)
+            if (seq === loadSeq) {
+              error.value = `脚本加载失败：${e?.message || e}`
+            }
           }
         }
       }
@@ -320,6 +354,7 @@ async function load() {
 }
 
 onBeforeUnmount(() => {
+  loadSeq++
   observer?.disconnect()
   cancelScheduled?.()
   cleanup?.()
@@ -352,7 +387,10 @@ watch(
           : 'height: 84px; border-radius: var(--md-shape-xl)'
       "
     />
-    <div v-else-if="error" class="plugin-error md-muted">插件加载失败：{{ error }}</div>
+    <div v-else-if="error" class="plugin-error md-muted">
+      <span>插件加载失败：{{ error }}</span>
+      <button class="btn btn-outlined btn-sm" @click="load">重试</button>
+    </div>
     <template v-else>
       <div v-if="plugin.hasUi || plugin.hasJs" ref="hostRef" class="plugin-ui" />
       <div v-else class="plugin-default card">
@@ -391,6 +429,10 @@ watch(
   max-height: 260px;
 }
 .plugin-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
   font-size: 0.84rem;
   color: var(--md-error);
 }

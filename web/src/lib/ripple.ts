@@ -14,6 +14,8 @@ const RIPPLE_TARGETS = [
   '.search-trigger',
   '.nav a',
   '.mobile-nav a',
+  '.miniapp-tile-card',
+  '.miniapp-picker-item',
 ].join(', ')
 
 /**

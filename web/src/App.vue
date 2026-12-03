@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import TopAppBar from './components/TopAppBar.vue'
 import ToastHost from './components/ToastHost.vue'
 import CommandPalette from './components/CommandPalette.vue'
@@ -17,12 +17,14 @@ import NotificationBanner from './components/NotificationBanner.vue'
 import AppIcon from './components/AppIcon.vue'
 import { auth, can } from '@/stores/auth'
 import { loadPublicSite, applyTheme, site } from '@/stores/site'
-import { loadPlugins, plugins } from '@/lib/plugins'
+import { loadPlugins, plugins, findPlugin } from '@/lib/plugins'
+import { miniappShell, launchMiniapp, closeMiniapp } from '@/stores/miniapps'
 import { loadTheme } from '@/stores/theme'
 import { loadNotifications, resetNotifications } from '@/stores/notifications'
 import { usePageOwner } from '@/lib/scope'
 
 const route = useRoute()
+const router = useRouter()
 const creditsOpen = ref(false)
 const footerPlugins = computed(() =>
   plugins.list.flatMap((p) => (p.footer || []).map((f) => ({ plugin: p, footer: f })))
@@ -81,6 +83,38 @@ watch(
   () => site.site.accent,
   () => applyTheme()
 )
+
+/* ---- miniapp deep links: ?app=<id> opens the app; back button closes it ---- */
+watch(
+  () => [route.query.app, plugins.list] as const,
+  ([app]) => {
+    const id = typeof app === 'string' ? app : ''
+    if (id) {
+      const p = findPlugin(id)
+      if (p && miniappShell.plugin?.id !== id) launchMiniapp(p)
+    } else if (miniappShell.plugin) {
+      closeMiniapp()
+    }
+  }
+)
+// keep the URL shareable: opening pushes ?app=, closing removes it
+watch(
+  () => miniappShell.plugin,
+  (p) => {
+    const current = typeof route.query.app === 'string' ? route.query.app : ''
+    if (p && current !== p.id) {
+      router.push({ query: { ...route.query, app: p.id } })
+    } else if (!p && current) {
+      const q = { ...route.query }
+      delete q.app
+      router.replace({ query: q })
+    }
+  }
+)
+// leaving the page or the user scope closes the running app
+watch([scopeOwner, () => route.path], () => {
+  if (miniappShell.plugin) closeMiniapp()
+})
 </script>
 
 <template>

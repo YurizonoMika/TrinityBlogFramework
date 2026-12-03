@@ -15,6 +15,12 @@ import { readingTime } from '@/lib/format'
 import { notify } from '@/stores/toast'
 import { setPageTitle, site } from '@/stores/site'
 import { plugins, listMiniapps } from '@/lib/plugins'
+import {
+  splitEmbeds,
+  isMiniappAssetIcon,
+  getMiniappIconUrl,
+  getMiniappTileStyle,
+} from '@/lib/miniappUtils'
 import type { Post, RuntimePlugin } from '@/lib/types'
 
 const route = useRoute()
@@ -45,43 +51,50 @@ const form = reactive({
 
 const minutes = computed(() => readingTime(form.content))
 
-// split the preview into markdown + embedded segments (same syntax as posts:
-// `[[plugin:id/module]]` and `[[miniapp:id]]`, optional `|{...}` JSON props)
-const EMBED_RE = /\[\[(?:plugin:([a-z0-9-]+)\/([\w-]+)|miniapp:([a-z0-9-]+))(?:\|(\{[\s\S]*?\}))?\]\]/g
-const previewSegments = computed(() => {
-  const content = form.content || ''
-  const out: Array<
-    | { type: 'md'; html: string }
-    | { type: 'module'; pluginId: string; moduleId: string; props: unknown; key: number }
-    | { type: 'miniapp'; pluginId: string; props: unknown; key: number }
-  > = []
-  let last = 0
-  let match: RegExpExecArray | null
-  EMBED_RE.lastIndex = 0
-  while ((match = EMBED_RE.exec(content))) {
-    if (match.index > last) out.push({ type: 'md', html: renderMarkdown(content.slice(last, match.index)) })
-    let props: unknown = null
-    if (match[4]) {
-      try {
-        props = JSON.parse(match[4])
-      } catch {
-        props = null
-      }
-    }
-    if (match[3]) out.push({ type: 'miniapp', pluginId: match[3], props, key: match.index })
-    else out.push({ type: 'module', pluginId: match[1], moduleId: match[2], props, key: match.index })
-    last = match.index + match[0].length
-  }
-  if (last < content.length) out.push({ type: 'md', html: renderMarkdown(content.slice(last)) })
-  return out
-})
+// preview uses the same shared parser as the post view (nested JSON safe)
+const previewSegments = computed(() =>
+  splitEmbeds(form.content || '').map((seg) =>
+    seg.type === 'md' ? { type: 'md' as const, html: renderMarkdown(seg.text), key: -1 } : seg
+  )
+)
 
-// miniapp insertion: pick one of the installed miniapps, insert its card syntax
+// miniapp insertion: pick an app, optionally configure JSON props, insert
 const miniapps = computed(() => listMiniapps())
 const miniappPicker = ref(false)
-function insertMiniapp(plugin: RuntimePlugin) {
-  insertAtCursor(`\n[[miniapp:${plugin.id}]]\n`)
+const pickerSelected = ref<RuntimePlugin | null>(null)
+const pickerParams = ref('')
+
+function launchLabel(m: RuntimePlugin): string {
+  const mode = m.miniapp?.launch || 'both'
+  return mode === 'card' ? '卡片' : mode === 'fullscreen' ? '全屏' : '卡片 + 全屏'
+}
+
+function selectMiniapp(m: RuntimePlugin) {
+  pickerSelected.value = m
+  pickerParams.value = ''
+}
+
+function insertMiniapp() {
+  const m = pickerSelected.value
+  if (!m) return
+  const raw = pickerParams.value.trim()
+  let suffix = ''
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('not an object')
+      }
+      suffix = `|${JSON.stringify(parsed)}`
+    } catch {
+      notify('参数必须是合法的 JSON 对象，如 {"level":3}', 'error')
+      return
+    }
+  }
+  insertAtCursor(`\n[[miniapp:${m.id}${suffix}]]\n`)
   miniappPicker.value = false
+  pickerSelected.value = null
+  pickerParams.value = ''
 }
 
 const editorTools = computed(() =>
@@ -504,11 +517,17 @@ function goBack() {
         选择要嵌入帖子的小程序，将插入 <code>[[miniapp:id]]</code> 卡片。
       </p>
       <div class="miniapp-picker">
-        <button v-for="m in miniapps" :key="m.id" class="miniapp-picker-item" @click="insertMiniapp(m)">
-          <span class="miniapp-picker-tile">
+        <button
+          v-for="m in miniapps"
+          :key="m.id"
+          class="miniapp-picker-item"
+          :class="{ active: pickerSelected?.id === m.id }"
+          @click="selectMiniapp(m)"
+        >
+          <span class="miniapp-picker-tile" :style="getMiniappTileStyle(m)">
             <img
-              v-if="/[/.]/.test(m.miniapp?.icon || '')"
-              :src="`${m.assetBase}/${m.miniapp?.icon}?rev=${m.rev}${m.owner ? `&username=${m.owner}` : ''}`"
+              v-if="isMiniappAssetIcon(m)"
+              :src="getMiniappIconUrl(m)"
               alt=""
               style="width: 100%; height: 100%; object-fit: cover"
             />
@@ -518,11 +537,27 @@ function goBack() {
             <strong>{{ m.name }}</strong>
             <span class="md-muted">{{ m.miniapp?.summary || m.id }}</span>
           </span>
-          <AppIcon name="add" :size="18" />
+          <span class="badge">{{ launchLabel(m) }}</span>
         </button>
       </div>
+      <template v-if="pickerSelected">
+        <div class="divider" />
+        <label class="field filled">
+          <textarea
+            v-model="pickerParams"
+            class="field-input"
+            placeholder=" "
+            style="min-height: 72px; font-family: var(--md-font-mono)"
+          />
+          <span class="field-label">初始参数（可选 JSON 对象，如 {"level":3}）</span>
+        </label>
+        <p class="md-muted tiny">参数会作为 ctx.data 传给小程序；留空则不附加。</p>
+      </template>
       <template #actions>
         <button class="btn" @click="miniappPicker = false">取消</button>
+        <button class="btn btn-filled" :disabled="!pickerSelected" @click="insertMiniapp">
+          <AppIcon name="add" :size="16" />插入
+        </button>
       </template>
     </BaseDialog>
 
@@ -808,6 +843,10 @@ function goBack() {
     border-color var(--md-dur-short) var(--md-ease-standard);
 }
 .miniapp-picker-item:hover {
+  background: var(--md-secondary-container);
+  border-color: var(--md-primary);
+}
+.miniapp-picker-item.active {
   background: var(--md-secondary-container);
   border-color: var(--md-primary);
 }

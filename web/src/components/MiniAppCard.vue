@@ -7,6 +7,11 @@ import AppIcon from './AppIcon.vue'
 import PluginView from './PluginView.vue'
 import { findPlugin } from '@/lib/plugins'
 import { launchMiniapp } from '@/stores/miniapps'
+import {
+  isMiniappAssetIcon,
+  getMiniappIconUrl,
+  getMiniappTileStyle,
+} from '@/lib/miniappUtils'
 import type { MiniappMeta } from '@/lib/types'
 
 const props = defineProps<{
@@ -28,23 +33,9 @@ const meta = computed<MiniappMeta>(
     }
 )
 
-const isAssetIcon = computed(() => /[/.]/.test(meta.value.icon))
-const iconUrl = computed(() => {
-  const p = plugin.value
-  if (!p || !isAssetIcon.value) return ''
-  const params = new URLSearchParams({ rev: p.rev })
-  if (p.owner) params.set('username', p.owner)
-  return `${p.assetBase}/${meta.value.icon.replace(/^\/+/, '')}?${params.toString()}`
-})
-
-const tileStyle = computed(() =>
-  meta.value.accent
-    ? {
-        background: `color-mix(in srgb, ${meta.value.accent} 16%, transparent)`,
-        color: meta.value.accent,
-      }
-    : {}
-)
+const assetIcon = computed(() => (plugin.value ? isMiniappAssetIcon(plugin.value) : false))
+const iconUrl = computed(() => (plugin.value ? getMiniappIconUrl(plugin.value) : ''))
+const tileStyle = computed(() => (plugin.value ? getMiniappTileStyle(plugin.value) : {}))
 
 const expanded = ref(false)
 const canFullscreen = computed(() => meta.value.launch !== 'card')
@@ -56,7 +47,7 @@ function open() {
     // avoid two live instances (e.g. overlapping game audio) when the same
     // card is expanded inline and then launched fullscreen
     expanded.value = false
-    launchMiniapp(plugin.value)
+    launchMiniapp(plugin.value, { data: props.data })
   } else expanded.value = !expanded.value
 }
 </script>
@@ -65,7 +56,7 @@ function open() {
   <div v-if="plugin" class="miniapp-card" :class="{ expanded }">
     <div class="miniapp-card-head">
       <span class="miniapp-tile" :style="tileStyle">
-        <img v-if="isAssetIcon" :src="iconUrl" alt="" class="miniapp-tile-img" />
+        <img v-if="assetIcon" :src="iconUrl" alt="" class="miniapp-tile-img" />
         <AppIcon v-else :name="meta.icon" :size="24" />
       </span>
       <div class="miniapp-card-text">
@@ -80,7 +71,7 @@ function open() {
           :disabled="preview"
           @click="expanded = !expanded"
         >
-          <AppIcon :name="expanded ? 'close' : 'widgets'" :size="18" />
+          <AppIcon :name="expanded ? 'expand_less' : 'expand_more'" :size="18" />
         </button>
         <button
           class="btn btn-tonal btn-sm"
@@ -88,7 +79,7 @@ function open() {
           :title="preview ? '预览模式不可启动' : ''"
           @click="open"
         >
-          <AppIcon :name="canFullscreen ? 'open_in_new' : expanded ? 'close' : 'widgets'" :size="16" />
+          <AppIcon :name="canFullscreen ? 'open_in_new' : expanded ? 'expand_less' : 'expand_more'" :size="16" />
           {{ canFullscreen ? '打开' : expanded ? '收起' : '展开' }}
         </button>
       </div>
@@ -105,15 +96,15 @@ function open() {
 <style scoped>
 .miniapp-card {
   margin: 1.2em 0;
-  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
+  border: var(--card-border, 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent));
   border-radius: var(--card-radius, var(--md-shape-2xl));
   background: var(--card-bg, var(--md-surface-container-low));
+  box-shadow: var(--card-shadow, none);
   padding: 14px 16px;
-  transition: border-radius var(--md-dur-medium) var(--md-ease-expressive),
-    box-shadow var(--md-dur-short) var(--md-ease-standard);
+  transition: box-shadow var(--md-dur-short) var(--md-ease-standard);
 }
 .miniapp-card:hover {
-  box-shadow: var(--md-elev-1);
+  box-shadow: var(--card-shadow, var(--md-elev-1));
 }
 .miniapp-card-head {
   display: flex;
@@ -166,6 +157,9 @@ function open() {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 50%, transparent);
+  /* keep long apps from blowing up the article reading flow */
+  max-height: 75vh;
+  overflow-y: auto;
 }
 .miniapp-missing {
   margin: 1.2em 0;
@@ -173,5 +167,10 @@ function open() {
   border: 1px dashed var(--md-outline-variant);
   border-radius: var(--md-shape-md);
   font-size: 0.85rem;
+}
+@media (max-width: 560px) {
+  .miniapp-card-actions {
+    margin-left: auto;
+  }
 }
 </style>

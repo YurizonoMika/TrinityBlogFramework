@@ -2191,7 +2191,7 @@ const PERMISSION_LABELS: Record<string, string> = {
         <section v-show="tab === 'plugins'" class="card">
           <h2 class="panel-title">拓展程序</h2>
           <p class="md-muted panel-hint">
-            <template v-if="isAdminUser">导入 ZIP 插件包。启用/对访客公开代表执行插件代码，仅管理员可操作。</template>
+            <template v-if="isAdminUser">导入 ZIP 插件包。启用/对访客公开代表执行插件代码，仅管理员可操作。小程序脚本运行在页面上下文中（Shadow DOM 仅隔离样式），请仅安装信任来源的包。</template>
             <template v-else>插件由管理员安装与启用；你可以查看已安装的插件与配置其权限。</template>
           </p>
 

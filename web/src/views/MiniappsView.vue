@@ -2,29 +2,41 @@
 <!-- Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika) -->
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
+import BaseDialog from '@/components/BaseDialog.vue'
+import PluginView from '@/components/PluginView.vue'
 import { listMiniapps, plugins } from '@/lib/plugins'
 import { launchMiniapp } from '@/stores/miniapps'
 import { setPageTitle } from '@/stores/site'
 import { isAdmin } from '@/stores/auth'
+import {
+  isMiniappAssetIcon,
+  getMiniappIconUrl,
+  getMiniappTileStyle,
+} from '@/lib/miniappUtils'
 import type { RuntimePlugin } from '@/lib/types'
 
 const miniapps = computed(() => listMiniapps())
+const query = ref('')
+const showSearch = computed(() => miniapps.value.length >= 6)
+const filtered = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return miniapps.value
+  return miniapps.value.filter(
+    (m) =>
+      m.name.toLowerCase().includes(q) ||
+      m.id.toLowerCase().includes(q) ||
+      (m.miniapp?.summary || '').toLowerCase().includes(q)
+  )
+})
 
-function isAssetIcon(m: RuntimePlugin): boolean {
-  return /[/.]/.test(m.miniapp?.icon || '')
-}
-function iconUrl(m: RuntimePlugin): string {
-  const params = new URLSearchParams({ rev: m.rev })
-  if (m.owner) params.set('username', m.owner)
-  return `${m.assetBase}/${(m.miniapp?.icon || '').replace(/^\/+/, '')}?${params.toString()}`
-}
-function tileStyle(m: RuntimePlugin) {
-  const accent = m.miniapp?.accent
-  return accent
-    ? { background: `color-mix(in srgb, ${accent} 16%, transparent)`, color: accent }
-    : {}
+// launch: "card" apps are meant for inline post cards — in the center they
+// open in a bounded modal instead of the fullscreen shell
+const cardApp = ref<RuntimePlugin | null>(null)
+function openApp(m: RuntimePlugin) {
+  if ((m.miniapp?.launch || 'both') === 'card') cardApp.value = m
+  else launchMiniapp(m)
 }
 
 onMounted(() => setPageTitle('小程序'))
@@ -40,20 +52,34 @@ onMounted(() => setPageTitle('小程序'))
       <span v-if="plugins.loaded" class="md-muted">{{ miniapps.length }} 个可用</span>
     </div>
 
+    <label v-if="showSearch" class="field filled miniapps-search">
+      <input v-model="query" class="field-input" placeholder=" " />
+      <span class="field-label">搜索小程序</span>
+    </label>
+
     <div v-if="!plugins.loaded" class="miniapp-grid">
       <div v-for="i in 4" :key="i" class="skeleton-card skeleton" />
     </div>
 
-    <div v-else-if="miniapps.length" class="miniapp-grid">
-      <button v-for="m in miniapps" :key="m.id" class="miniapp-tile-card" @click="launchMiniapp(m)">
-        <span class="miniapp-tile-icon" :style="tileStyle(m)">
-          <img v-if="isAssetIcon(m)" :src="iconUrl(m)" alt="" />
+    <div v-else-if="filtered.length" class="miniapp-grid">
+      <button v-for="m in filtered" :key="m.id" class="miniapp-tile-card" @click="openApp(m)">
+        <span class="miniapp-tile-icon" :style="getMiniappTileStyle(m)">
+          <img v-if="isMiniappAssetIcon(m)" :src="getMiniappIconUrl(m)" alt="" />
           <AppIcon v-else :name="m.miniapp?.icon || 'extension'" :size="28" />
         </span>
         <strong class="miniapp-tile-name">{{ m.name }}</strong>
         <span v-if="m.miniapp?.summary" class="miniapp-tile-summary md-muted">{{ m.miniapp.summary }}</span>
-        <span class="miniapp-tile-foot md-muted">v{{ m.version }} · 点击打开</span>
+        <span class="miniapp-tile-foot md-muted">
+          v{{ m.version }}
+          <template v-if="(m.miniapp?.launch || 'both') === 'card'"> · 卡片模式</template>
+          <template v-else> · 点击打开</template>
+        </span>
       </button>
+    </div>
+
+    <div v-else-if="miniapps.length" class="empty-state">
+      <AppIcon name="search" :size="32" />
+      <p>没有匹配「{{ query }}」的小程序</p>
     </div>
 
     <div v-else class="empty-state">
@@ -63,6 +89,12 @@ onMounted(() => setPageTitle('小程序'))
         在「设置 → 拓展程序」导入 <code>type: "miniapp"</code> 的插件包，启用并对访客开放后即可在此展示。
       </p>
     </div>
+
+    <BaseDialog :open="!!cardApp" :title="cardApp?.name || ''" wide @close="cardApp = null">
+      <div v-if="cardApp" class="miniapp-center-card">
+        <PluginView :plugin="cardApp" kind="miniapp" mount="eager" />
+      </div>
+    </BaseDialog>
   </div>
 </template>
 
@@ -81,6 +113,10 @@ onMounted(() => setPageTitle('小程序'))
 .section-bar h2 {
   margin-top: 2px;
 }
+.miniapps-search {
+  max-width: 360px;
+  margin-bottom: 20px;
+}
 .miniapp-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -96,22 +132,18 @@ onMounted(() => setPageTitle('小程序'))
   align-items: flex-start;
   gap: 8px;
   padding: 20px;
-  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
+  border: var(--card-border, 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent));
   border-radius: var(--card-radius, var(--md-shape-2xl));
   background: var(--card-bg, var(--md-surface-container-low));
+  box-shadow: var(--card-shadow, none);
   color: var(--md-on-surface);
   cursor: pointer;
   text-align: left;
-  transition: transform var(--md-dur-short) var(--md-ease-expressive),
-    border-radius var(--md-dur-medium) var(--md-ease-expressive),
-    box-shadow var(--md-dur-short) var(--md-ease-standard);
+  transition: box-shadow var(--md-dur-short) var(--md-ease-standard),
+    background-color var(--md-dur-short) var(--md-ease-standard);
 }
 .miniapp-tile-card:hover {
-  box-shadow: var(--md-elev-2);
-  transform: translateY(-2px);
-}
-.miniapp-tile-card:active {
-  transform: scale(0.97);
+  box-shadow: var(--card-shadow, var(--md-elev-2));
 }
 .miniapp-tile-icon {
   display: grid;
@@ -144,6 +176,10 @@ onMounted(() => setPageTitle('小程序'))
 .miniapp-tile-foot {
   font-size: 0.72rem;
   margin-top: auto;
+}
+.miniapp-center-card {
+  max-height: 75vh;
+  overflow-y: auto;
 }
 .empty-state {
   display: flex;

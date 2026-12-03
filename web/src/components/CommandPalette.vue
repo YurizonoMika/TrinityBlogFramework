@@ -10,6 +10,8 @@ import { formatRelative } from '@/lib/format'
 import { auth, logout } from '@/stores/auth'
 import { site, toggleTheme } from '@/stores/site'
 import { closePalette, paletteOpen } from '@/stores/palette'
+import { listMiniapps } from '@/lib/plugins'
+import { launchMiniapp } from '@/stores/miniapps'
 import type { Moment, Post } from '@/lib/types'
 
 const router = useRouter()
@@ -24,7 +26,7 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const RESULT_LIMIT = 3
 
 interface Item {
-  kind: 'command' | 'post' | 'moment'
+  kind: 'command' | 'post' | 'moment' | 'miniapp'
   group: string
   icon: string
   label: string
@@ -90,6 +92,20 @@ const filteredMoments = computed(() => {
   return list.slice(0, RESULT_LIMIT)
 })
 
+const filteredMiniapps = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  const list = listMiniapps()
+  const matched = q
+    ? list.filter(
+        (m) =>
+          m.name.toLowerCase().includes(q) ||
+          m.id.toLowerCase().includes(q) ||
+          (m.miniapp?.summary || '').toLowerCase().includes(q)
+      )
+    : list
+  return matched.slice(0, RESULT_LIMIT)
+})
+
 function truncate(text: string, n = 42): string {
   const t = text.replace(/\s+/g, ' ').trim()
   return t.length > n ? `${t.slice(0, n)}…` : t
@@ -116,7 +132,18 @@ const results = computed<Item[]>(() => {
     sub: formatRelative(m.created_at),
     run: () => go(`/moments?m=${m.id}`),
   }))
-  return [...cmds, ...postItems, ...momentItems]
+  const miniappItems: Item[] = filteredMiniapps.value.map((m) => ({
+    kind: 'miniapp',
+    group: '小程序',
+    icon: 'widgets',
+    label: m.name,
+    sub: m.miniapp?.summary || m.id,
+    run: () => {
+      closePalette()
+      launchMiniapp(m)
+    },
+  }))
+  return [...cmds, ...postItems, ...momentItems, ...miniappItems]
 })
 
 const activeItem = computed(() => results.value[activeIndex.value] || null)
