@@ -2,12 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.7.0] - 2026-12-13
+
+与插件 SDK / API 版本 **1.7.0** 对齐。
 
 ### 新增
 
 - 用户设置新增「插件市场」独立设置项：可配置远程仓库地址、获取模块列表、在线安装或更新模块。
-- 官方模块仓库：[YurizonoMika/TrinityPlugins](https://github.com/YurizonoMika/TrinityPlugins)。
+- 官方模块仓库：[YurizonoMika/TrinityPlugins](https://github.com/YurizonoMika/TrinityPlugins)，包含插件与小程序共 17 个模块。
+- 模块仓库索引校验、SHA-256 校验、重定向 / 内网地址防护与 SDK 版本检查。
+- 小程序支持浏览器全屏、`layout: "bleed"` 贴边布局。
+- `plugin.fetch` 支持 `timeoutMs` 与同源 frame。
+- 新增生产部署脚本：`npm run install:prod`、`npm run start:prod`。
 
 ## [1.0.0] - 2026-10-13
 
@@ -54,4 +60,5 @@
 - AGPL-3.0-or-later 许可，含 `LICENSE` / `NOTICE` / `THIRD-PARTY-LICENSES.md`
 - 源文件统一 SPDX 头；`npm run licenses` 重新生成第三方许可清单
 
+[1.7.0]: https://github.com/YurizonoMika/TrinityBlogFramework/releases/tag/v1.7.0
 [1.0.0]: https://github.com/YurizonoMika/TrinityBlogFramework/releases/tag/v1.0.0

@@ -1,6 +1,6 @@
 {
   "name": "trinity-blog-framework",
-  "version": "1.0.0",
+  "version": "1.7.0",
   "private": true,
   "description": "Material Design 3 Expressive personal homepage with a Markdown blog and moments",
   "license": "AGPL-3.0-or-later",
