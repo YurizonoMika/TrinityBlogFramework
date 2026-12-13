@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika)
+
+import crypto from 'node:crypto'
+import { getSetting, setSetting } from './db.js'
+import {
+  assertPublicHttpUrl,
+  importPlugin,
+  inspectPlugin,
+  sdkSatisfies,
+  SDK_VERSION,
+} from './plugins.js'
+
+export const DEFAULT_PLUGIN_REPOSITORY = 'https://github.com/YurizonoMika/TrinityPlugins'
+
+const MAX_INDEX_BYTES = 2 * 1024 * 1024
+const MAX_ZIP_BYTES = 60 * 1024 * 1024
+const MAX_PLUGINS = 500
+const MAX_REDIRECTS = 5
+
+/** Read a downloaded body with a hard size limit. */
+async function readLimitedBody(res, maxBytes, label) {
+  const declared = Number(res.headers.get('content-length') || 0)
+  if (declared > maxBytes) throw new Error(`${label}过大`)
+  if (!res.body) throw new Error(`${label}为空`)
+  const reader = res.body.getReader()
+  const chunks = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      try {
+        await reader.cancel()
+      } catch {
+        /* ignore */
+      }
+      throw new Error(`${label}超过大小限制`)
+    }
+    chunks.push(Buffer.from(value))
+  }
+  return Buffer.concat(chunks)
+}
+
+/** Fetch a public URL, validating every redirect target to avoid SSRF. */
+async function fetchPublicBuffer(input, { maxBytes, timeoutMs = 15000, accept = '*/*' } = {}) {
+  let current = assertPublicHttpUrl(input).href
+  for (let i = 0; i <= MAX_REDIRECTS; i++) {
+    let res
+    try {
+      res = await fetch(current, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          Accept: accept,
+          'User-Agent': 'TrinityBlogFramework/1.0',
+        },
+      })
+    } catch (err) {
+      const name = String(err?.name || '')
+      if (name === 'TimeoutError' || name === 'AbortError') throw new Error('请求超时')
+      throw new Error(`请求失败：${String(err?.message || err)}`)
+    }
+
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const location = res.headers.get('location')
+      if (!location) throw new Error('仓库返回了无效重定向')
+      const next = new URL(location, current)
+      assertPublicHttpUrl(next)
+      current = next.href
+      continue
+    }
+    if (!res.ok) throw new Error(`请求失败（HTTP ${res.status}）`)
+    return readLimitedBody(res, maxBytes, '仓库响应')
+  }
+  throw new Error('重定向次数过多')
+}
+
+/**
+ * Turn a user-facing repository address into the index.json URL.
+ *
+ * Supported:
+ * - https://github.com/<owner>/<repo>
+ * - https://github.com/<owner>/<repo>/blob/<branch>/<path>.json
+ * - any direct .json URL
+ * - any base URL whose index.json lives at <base>/index.json
+ */
+export function normalizeRepositoryUrl(input) {
+  const raw = String(input || '').trim()
+  if (!raw) throw new Error('请输入模块仓库地址')
+  let url
+  try {
+    url = assertPublicHttpUrl(raw)
+  } catch (err) {
+    throw new Error(String(err?.message || err))
+  }
+
+  const host = url.hostname.toLowerCase()
+  if (host === 'github.com') {
+    const parts = url.pathname.split('/').filter(Boolean)
+    if (parts.length < 2) throw new Error('GitHub 仓库地址格式不正确')
+    const owner = parts[0]
+    const repo = parts[1].replace(/\.git$/i, '')
+    if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) {
+      throw new Error('GitHub 仓库地址格式不正确')
+    }
+    if (parts[2] === 'blob' && parts.length >= 5) {
+      const branch = parts[3]
+      const file = parts.slice(4).join('/')
+      if (!file.toLowerCase().endsWith('.json')) throw new Error('GitHub 文件地址必须指向 .json')
+      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${file}`
+      return assertPublicHttpUrl(rawUrl).href
+    }
+    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/index.json`
+    return assertPublicHttpUrl(rawUrl).href
+  }
+
+  if (url.pathname.toLowerCase().endsWith('.json')) return url.href
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/index.json`
+  url.search = ''
+  url.hash = ''
+  return url.href
+}
+
+function stringField(value, max = 500) {
+  return String(value ?? '').slice(0, max)
+}
+
+function optionalBoolean(value) {
+  return value === true
+}
+
+function sanitizeMiniapp(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  return {
+    icon: stringField(raw.icon, 200),
+    accent: /^#[0-9a-fA-F]{6}$/.test(String(raw.accent || '')) ? String(raw.accent) : '',
+    summary: stringField(raw.summary, 500),
+    launch: ['card', 'fullscreen', 'both'].includes(raw.launch) ? raw.launch : 'both',
+    fullscreen: optionalBoolean(raw.fullscreen),
+    layout: raw.layout === 'bleed' ? 'bleed' : 'padded',
+  }
+}
+
+function parsePluginIndex(buffer, indexUrl, sourceUrl) {
+  let data
+  try {
+    data = JSON.parse(buffer.toString('utf8'))
+  } catch {
+    throw new Error('仓库 index.json 不是有效的 JSON')
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('仓库 index.json 格式不正确')
+  }
+  if (Number(data.schemaVersion || 1) !== 1) {
+    throw new Error(`不支持的模块仓库格式版本：${data.schemaVersion}`)
+  }
+  if (!Array.isArray(data.plugins)) throw new Error('仓库 index.json 缺少 plugins 数组')
+  if (data.plugins.length > MAX_PLUGINS) throw new Error(`模块数量超过上限（${MAX_PLUGINS}）`)
+
+  const base = new URL(indexUrl)
+  const seen = new Set()
+  const plugins = []
+
+  for (const item of data.plugins) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('仓库中存在无效的模块条目')
+    }
+    const id = stringField(item.id, 80).trim()
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error(`模块 id 无效：${id || '(空)'}`)
+    if (seen.has(id)) throw new Error(`模块 id 重复：${id}`)
+    seen.add(id)
+
+    const downloadRaw = stringField(item.download, 2000).trim()
+    if (!downloadRaw) throw new Error(`模块 ${id} 缺少 download`)
+    const download = new URL(downloadRaw, base)
+    assertPublicHttpUrl(download)
+
+    const sha256 = stringField(item.sha256, 64).toLowerCase()
+    if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error(`模块 ${id} 的 sha256 无效`)
+
+    const type = item.type === 'miniapp' ? 'miniapp' : 'plugin'
+    plugins.push({
+      id,
+      name: stringField(item.name, 120).trim() || id,
+      version: stringField(item.version, 50).trim() || '0.0.0',
+      type,
+      miniapp: type === 'miniapp' ? sanitizeMiniapp(item.miniapp) : null,
+      description: stringField(item.description, 1000),
+      author: stringField(item.author, 120),
+      permissions: Array.isArray(item.permissions)
+        ? item.permissions.map((p) => stringField(p, 80)).filter(Boolean).slice(0, 50)
+        : [],
+      minSdkVersion: stringField(item.minSdkVersion, 50),
+      downloadUrl: download.href,
+      sha256,
+      size: Math.max(0, Number(item.size) || 0),
+    })
+  }
+
+  return {
+    schemaVersion: 1,
+    name: stringField(data.name, 160).trim() || '模块仓库',
+    description: stringField(data.description, 1000),
+    updatedAt: stringField(data.updatedAt, 80),
+    url: indexUrl,
+    sourceUrl: sourceUrl || indexUrl,
+    plugins,
+  }
+}
+
+/** Fetch and validate a plugin repository index. */
+export async function fetchPluginRepository(input) {
+  const indexUrl = normalizeRepositoryUrl(input)
+  const buffer = await fetchPublicBuffer(indexUrl, {
+    maxBytes: MAX_INDEX_BYTES,
+    timeoutMs: 15000,
+    accept: 'application/json',
+  })
+  return parsePluginIndex(buffer, indexUrl, String(input || '').trim())
+}
+
+export function getPluginRepositoryUrl() {
+  const stored = String(getSetting('plugin_repository', '') || '').trim()
+  return stored || DEFAULT_PLUGIN_REPOSITORY
+}
+
+/** Validate and persist the user-facing repository address. */
+export function setPluginRepositoryUrl(input) {
+  const raw = String(input || '').trim().replace(/\/+$/, '')
+  normalizeRepositoryUrl(raw)
+  setSetting('plugin_repository', raw)
+  return raw
+}
+
+/** Download one plugin from the repository, verify its digest, and install/update it. */
+export async function installPluginFromRepository(userId, input, id) {
+  const wanted = String(id || '').trim()
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(wanted)) throw new Error('模块 id 无效')
+
+  const index = await fetchPluginRepository(input)
+  const entry = index.plugins.find((p) => p.id === wanted)
+  if (!entry) throw new Error('模块仓库中未找到该模块')
+  if (!sdkSatisfies(entry.minSdkVersion)) {
+    throw new Error(`该模块要求 SDK 版本 ≥ ${entry.minSdkVersion}，当前站点 SDK 版本为 ${SDK_VERSION}`)
+  }
+
+  const buffer = await fetchPublicBuffer(entry.downloadUrl, {
+    maxBytes: MAX_ZIP_BYTES,
+    timeoutMs: 60000,
+    accept: 'application/zip,application/octet-stream',
+  })
+
+  const digest = crypto.createHash('sha256').update(buffer).digest('hex')
+  if (digest !== entry.sha256) {
+    throw new Error('模块包 SHA-256 校验失败，已取消安装')
+  }
+
+  const inspected = inspectPlugin(buffer, userId)
+  if (inspected.id !== wanted) {
+    throw new Error(`模块 id 不一致：索引为 ${wanted}，压缩包为 ${inspected.id}`)
+  }
+
+  const plugin = importPlugin(userId, buffer)
+  return {
+    plugin,
+    repository: {
+      name: index.name,
+      url: index.sourceUrl || index.url,
+      indexUrl: index.url,
+    },
+  }
+}

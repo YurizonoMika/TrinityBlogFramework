@@ -86,6 +86,121 @@ const pluginUsers = ref<{ id: number; username: string; display_name: string }[]
 function pluginQuery() {
   return pluginOwner.value ? `?username=${encodeURIComponent(pluginOwner.value)}` : ''
 }
+
+// ---- module repository ----
+interface RepositoryPlugin {
+  id: string
+  name: string
+  version: string
+  type: 'plugin' | 'miniapp'
+  description: string
+  author: string
+  permissions: string[]
+  minSdkVersion: string
+  downloadUrl: string
+  sha256: string
+  size: number
+  miniapp: Record<string, unknown> | null
+  installed: boolean
+  installedVersion: string | null
+  updateAvailable: boolean
+  enabled: boolean
+  sdkOk: boolean
+}
+interface RepositoryInfo {
+  name: string
+  description: string
+  updatedAt: string
+  url: string
+  indexUrl: string
+}
+interface RepositoryResponse {
+  repository: RepositoryInfo
+  plugins: RepositoryPlugin[]
+}
+const repoUrl = ref('')
+const repoDefaultUrl = ref('')
+const repoLoading = ref(false)
+const repoError = ref('')
+const repoInfo = ref<RepositoryInfo | null>(null)
+const repoPlugins = ref<RepositoryPlugin[]>([])
+const repoLoaded = ref(false)
+const repoTypeFilter = ref<'all' | 'plugin' | 'miniapp'>('all')
+const repoBusyId = ref('')
+const filteredRepoPlugins = computed(() =>
+  repoTypeFilter.value === 'all'
+    ? repoPlugins.value
+    : repoPlugins.value.filter((p) => p.type === repoTypeFilter.value)
+)
+function permissionText(perms: string[]): string {
+  return perms.length ? perms.map((p) => PERMISSION_LABELS[p] || p).join('、') : '无额外权限'
+}
+async function loadRepositorySetting() {
+  if (!isAdminUser.value) return
+  try {
+    const res = await api<{ url: string; defaultUrl: string }>('/plugins/repository')
+    repoUrl.value = res.url || ''
+    repoDefaultUrl.value = res.defaultUrl || ''
+  } catch {
+    /* ignore */
+  }
+}
+async function fetchRepository(save = true) {
+  if (!isAdminUser.value || repoLoading.value) return
+  repoLoading.value = true
+  repoError.value = ''
+  try {
+    if (save) {
+      const saved = await api<{ url: string }>('/plugins/repository', {
+        method: 'PUT',
+        body: { url: repoUrl.value },
+      })
+      repoUrl.value = saved.url
+    }
+    const res = await api<RepositoryResponse>(`/plugins/repository/plugins${pluginQuery()}`)
+    repoInfo.value = res.repository
+    repoPlugins.value = Array.isArray(res.plugins) ? res.plugins : []
+    repoTypeFilter.value = 'all'
+    repoLoaded.value = true
+  } catch (err: any) {
+    repoError.value = err?.message || '获取模块仓库失败'
+    repoInfo.value = null
+    repoPlugins.value = []
+    repoLoaded.value = false
+  } finally {
+    repoLoading.value = false
+  }
+}
+function useDefaultRepository() {
+  if (repoDefaultUrl.value) repoUrl.value = repoDefaultUrl.value
+}
+async function installRepositoryPlugin(p: RepositoryPlugin) {
+  if (repoBusyId.value || !p.sdkOk) return
+  const action = p.installed ? (p.updateAvailable ? '更新' : '重新安装') : '安装'
+  const permissions = permissionText(p.permissions)
+  const ok = await confirmDialog({
+    title: `${action}模块`,
+    message: `确定${action}「${p.name}」v${p.version} 吗？申请权限：${permissions}。`,
+    confirmText: action,
+    danger: false,
+  })
+  if (!ok) return
+  repoBusyId.value = p.id
+  try {
+    await api(`/plugins/repository/install${pluginQuery()}`, {
+      method: 'POST',
+      body: { id: p.id, url: repoUrl.value },
+    })
+    notify(`${action}成功：${p.name} v${p.version}`, 'success')
+    await loadInstalledPlugins()
+    await loadPlugins()
+    await fetchRepository(false)
+  } catch (err: any) {
+    notify(err?.message || `${action}失败`, 'error')
+  } finally {
+    repoBusyId.value = ''
+  }
+}
 // pre-install confirmation dialog
 interface ImportPreview {
   file: File
@@ -354,7 +469,12 @@ onMounted(() => {
   loadInstalledPlugins()
   loadNotificationSettings()
   loadPluginUsers()
+  loadRepositorySetting()
   loadThemes()
+})
+
+watch(pluginOwner, () => {
+  if (repoLoaded.value) fetchRepository(false)
 })
 
 async function loadNintendoStatus() {
@@ -2205,6 +2325,89 @@ const PERMISSION_LABELS: Record<string, string> = {
             <span class="field-label">管理对象</span>
           </label>
 
+          <div v-if="isAdminUser" class="plugin-repository">
+            <div class="repo-head">
+              <div>
+                <span class="repo-title"><AppIcon name="extension" :size="17" />模块仓库</span>
+                <p class="md-muted tiny">指定模块仓库地址后获取列表，可直接安装或更新模块。</p>
+              </div>
+              <button class="btn btn-outlined btn-sm" :disabled="repoLoading" @click="fetchRepository(true)">
+                <span v-if="repoLoading" class="spinner" style="width: 14px; height: 14px" />
+                <AppIcon v-else name="refresh" :size="16" />
+                {{ repoLoaded ? '刷新列表' : '获取模块列表' }}
+              </button>
+            </div>
+
+            <div class="repo-url-row">
+              <label class="field filled repo-field">
+                <input
+                  v-model="repoUrl"
+                  class="field-input"
+                  placeholder=" "
+                  @keyup.enter="fetchRepository(true)"
+                />
+                <span class="field-label">模块仓库地址</span>
+              </label>
+              <button
+                v-if="repoDefaultUrl && repoUrl !== repoDefaultUrl"
+                class="btn btn-outlined btn-sm"
+                @click="useDefaultRepository"
+              >
+                官方仓库
+              </button>
+            </div>
+
+            <p v-if="repoError" class="plugin-error">{{ repoError }}</p>
+
+            <div v-if="repoInfo" class="repo-meta">
+              <strong>{{ repoInfo.name }}</strong>
+              <span class="md-muted">
+                {{ repoPlugins.length }} 个模块
+                <template v-if="repoInfo.updatedAt"> · 更新于 {{ repoInfo.updatedAt.slice(0, 10) }}</template>
+              </span>
+              <a :href="repoInfo.url" target="_blank" rel="noopener" class="repo-link">查看仓库</a>
+            </div>
+
+            <template v-if="repoLoaded">
+              <div v-if="repoPlugins.some((p) => p.type === 'miniapp')" class="segmented repo-filter">
+                <button :class="{ active: repoTypeFilter === 'all' }" @click="repoTypeFilter = 'all'">全部</button>
+                <button :class="{ active: repoTypeFilter === 'plugin' }" @click="repoTypeFilter = 'plugin'">插件</button>
+                <button :class="{ active: repoTypeFilter === 'miniapp' }" @click="repoTypeFilter = 'miniapp'">小程序</button>
+              </div>
+              <p v-if="!filteredRepoPlugins.length" class="md-muted tiny">该分类下暂无模块。</p>
+              <div v-for="p in filteredRepoPlugins" :key="p.id" class="plugin-row repo-row">
+                <div class="plugin-row-main">
+                  <div class="plugin-name">
+                    {{ p.name }}
+                    <span class="md-muted">v{{ p.version }}</span>
+                    <span v-if="p.type === 'miniapp'" class="badge">小程序</span>
+                    <span v-if="p.updateAvailable" class="badge">可更新</span>
+                    <span v-else-if="p.installed" class="badge success">已安装</span>
+                    <span v-if="!p.sdkOk" class="badge hidden-badge">需要 SDK {{ p.minSdkVersion }}</span>
+                    <span v-if="p.installed && !p.enabled" class="badge">未启用</span>
+                  </div>
+                  <p class="md-muted tiny">{{ p.description || '（无描述）' }}</p>
+                  <p class="md-muted tiny repo-detail">
+                    <template v-if="p.installedVersion">已安装 v{{ p.installedVersion }} · </template>
+                    权限：{{ permissionText(p.permissions) }}
+                    <template v-if="p.minSdkVersion"> · SDK ≥ {{ p.minSdkVersion }}</template>
+                  </p>
+                </div>
+                <div class="plugin-row-actions">
+                  <button
+                    class="btn btn-tonal btn-sm"
+                    :disabled="!p.sdkOk || repoBusyId === p.id || (p.installed && !p.updateAvailable)"
+                    @click="installRepositoryPlugin(p)"
+                  >
+                    <span v-if="repoBusyId === p.id" class="spinner" style="width: 14px; height: 14px" />
+                    <AppIcon v-else name="download" :size="16" />
+                    {{ p.installed ? (p.updateAvailable ? '更新' : '已安装') : '安装' }}
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+
           <div v-if="isAdminUser" class="plugin-import">
             <label class="btn btn-filled">
               <span v-if="pluginBusy" class="spinner" style="width: 15px; height: 15px" />
@@ -3249,6 +3452,59 @@ const PERMISSION_LABELS: Record<string, string> = {
   background: var(--md-success-container);
   color: var(--md-on-success-container);
   font-size: 0.82rem;
+}
+.plugin-repository {
+  margin: 12px 0 16px;
+  padding: 16px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-xl);
+  background: var(--md-surface-container-low);
+}
+.repo-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.repo-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+}
+.repo-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.repo-field {
+  flex: 1 1 260px;
+}
+.repo-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  font-size: 0.84rem;
+}
+.repo-link {
+  font-size: 0.8rem;
+}
+.repo-filter {
+  margin: 12px 0 10px;
+}
+.repo-row {
+  margin-bottom: 8px;
+}
+.repo-row:last-child {
+  margin-bottom: 0;
+}
+.repo-detail {
+  margin-top: 3px !important;
 }
 .plugin-import {
   margin: 8px 0 4px;

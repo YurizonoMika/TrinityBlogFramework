@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+
+- 用户设置 → 拓展程序新增「模块仓库」：可配置远程仓库地址、获取模块列表、在线安装或更新模块。
+- 官方模块仓库：[YurizonoMika/TrinityPlugins](https://github.com/YurizonoMika/TrinityPlugins)。
+
 ## [1.0.0] - 2026-10-13
 
 首个版本。基于 **Material Design 3 Expressive** 的个人主页 + 博客 + 动态系统，内置插件系统。

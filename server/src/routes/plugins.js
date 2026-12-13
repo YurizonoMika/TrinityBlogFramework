@@ -30,7 +30,16 @@ import {
   deletePluginStorageFile,
   deletePluginStorageBefore,
   pluginStoragePath,
+  compareSemver,
+  sdkSatisfies,
 } from '../plugins.js'
+import {
+  DEFAULT_PLUGIN_REPOSITORY,
+  fetchPluginRepository,
+  getPluginRepositoryUrl,
+  installPluginFromRepository,
+  setPluginRepositoryUrl,
+} from '../plugin-repository.js'
 
 const router = Router()
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024 } })
@@ -137,6 +146,66 @@ router.post('/import', requireAuth, requireAdmin, upload.single('file'), (req, r
   try {
     const plugin = importPlugin(owner.id, req.file.buffer)
     res.status(201).json({ plugin })
+  } catch (err) {
+    res.status(400).json({ error: String(err.message || err) })
+  }
+})
+
+/* ---- module repository ---- */
+
+router.get('/repository', requireAuth, requireAdmin, (req, res) => {
+  res.json({ url: getPluginRepositoryUrl(), defaultUrl: DEFAULT_PLUGIN_REPOSITORY })
+})
+
+router.put('/repository', requireAuth, requireAdmin, (req, res) => {
+  try {
+    res.json({ url: setPluginRepositoryUrl(req.body?.url) })
+  } catch (err) {
+    res.status(400).json({ error: String(err.message || err) })
+  }
+})
+
+router.get('/repository/plugins', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const input = req.query.url ? String(req.query.url) : getPluginRepositoryUrl()
+    const index = await fetchPluginRepository(input)
+    const owner = manageOwner(req)
+    const installed = new Map(listPlugins(owner.id).map((p) => [p.id, p]))
+    const plugins = index.plugins.map((p) => {
+      const current = installed.get(p.id)
+      return {
+        ...p,
+        installed: Boolean(current),
+        installedVersion: current?.version || null,
+        updateAvailable: Boolean(current && compareSemver(p.version, current.version) > 0),
+        enabled: Boolean(current?.enabled),
+        sdkOk: sdkSatisfies(p.minSdkVersion),
+      }
+    })
+    res.json({
+      repository: {
+        name: index.name,
+        description: index.description,
+        updatedAt: index.updatedAt,
+        url: index.sourceUrl || index.url,
+        indexUrl: index.url,
+      },
+      plugins,
+    })
+  } catch (err) {
+    res.status(400).json({ error: String(err.message || err) })
+  }
+})
+
+router.post('/repository/install', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const owner = manageOwner(req)
+    const result = await installPluginFromRepository(
+      owner.id,
+      req.body?.url || getPluginRepositoryUrl(),
+      req.body?.id
+    )
+    res.status(201).json(result)
   } catch (err) {
     res.status(400).json({ error: String(err.message || err) })
   }

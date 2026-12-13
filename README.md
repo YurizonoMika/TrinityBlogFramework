@@ -135,6 +135,16 @@ npm start                # 启动后端（同时托管前端与上传文件）
 
 声明 `"type": "miniapp"` 的插件即**小程序**：正文 `[[miniapp:id]]` 渲染为可启动的小程序卡片（内嵌展开 / 全屏壳），并自动进入导航「小程序」中心页；数据持久化沿用 `plugin.storage`。详见[插件指南 · 小程序](./docs/plugin-guide.md#小程序type-miniapp)。
 
+### 模块仓库
+
+管理员可以在「用户设置 → 拓展程序 → 模块仓库」填写仓库地址，获取模块列表并直接安装或更新。官方仓库：
+
+```text
+https://github.com/YurizonoMika/TrinityPlugins
+```
+
+仓库根目录需要提供 `index.json`，每个模块条目包含 ZIP 下载地址和 SHA-256；服务器下载后会校验摘要、检查模块 ID 与 SDK 版本，再复用本地 ZIP 安装流程。更新模块时会保留已有的插件 `storage/`。
+
 ### 插件包结构
 
 ```

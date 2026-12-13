@@ -515,6 +515,40 @@ zip -r my-plugin.zip my-plugin
 
 ---
 
+## 模块仓库
+
+Trinity 支持从远程模块仓库获取并安装插件。管理员在「用户设置 → 拓展程序 → 模块仓库」填写仓库地址；GitHub 仓库地址会自动解析为 `raw.githubusercontent.com/<owner>/<repo>/HEAD/index.json`，也可以直接填写任意公开的 `index.json` 地址。
+
+官方仓库：`https://github.com/YurizonoMika/TrinityPlugins`
+
+`index.json` 格式（`schemaVersion: 1`）：
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Trinity Plugins",
+  "description": "模块仓库",
+  "updatedAt": "2026-12-13T00:00:00Z",
+  "plugins": [
+    {
+      "id": "my-plugin",
+      "name": "我的插件",
+      "version": "1.0.0",
+      "type": "plugin",
+      "description": "示例",
+      "author": "you",
+      "minSdkVersion": "1.4.0",
+      "permissions": ["storage"],
+      "download": "plugins/my-plugin/my-plugin-1.0.0.zip",
+      "sha256": "<64 位十六进制 SHA-256>",
+      "size": 12345
+    }
+  ]
+}
+```
+
+`download` 可以是相对仓库根目录的路径，也可以是完整的公开 URL。服务器会限制索引与 ZIP 大小、校验每一跳重定向、拒绝内网地址，并在安装前校验 SHA-256；SHA 不匹配、ID 不一致或 SDK 版本不足的包都会被拒绝。
+
 ## 完整示例：便签插件
 
 一个带服务端存储的数据源 + 保存接口 + 小组件的完整插件。
