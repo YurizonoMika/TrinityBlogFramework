@@ -111,7 +111,7 @@ my-plugin/
 | `capabilities` | object |  | 能力声明（信息性，供管理面板展示） |
 | `api` | object[] |  | 对外 API 端点声明（见「对外 API 端点」） |
 
-> **SDK 版本**：框架当前 SDK 版本为 `server/src/sdk.js` 导出的 `SDK_VERSION`（当前 `1.4.0`）。
+> **SDK 版本**：框架当前 SDK 版本为 `server/src/sdk.js` 导出的 `SDK_VERSION`（当前 `1.7.1`）。
 > 插件用 `minSdkVersion` 声明所需的最低版本；安装（`inspect`/`import`）与运行时加载都会校验，
 > 不满足时给出「需要 SDK ≥ x，当前 y」的提示并拒绝。
 
