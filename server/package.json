@@ -5,6 +5,9 @@
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "author": "YurizonoMika (https://github.com/YurizonoMika)",
+  "engines": {
+    "node": ">=22.9.0"
+  },
   "main": "src/index.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
