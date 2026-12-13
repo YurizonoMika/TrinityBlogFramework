@@ -111,7 +111,7 @@ my-plugin/
 | `capabilities` | object |  | 能力声明（信息性，供管理面板展示） |
 | `api` | object[] |  | 对外 API 端点声明（见「对外 API 端点」） |
 
-> **SDK 版本**：框架当前 SDK 版本为 `server/src/sdk.js` 导出的 `SDK_VERSION`（当前 `1.7.2`）。
+> **SDK 版本**：框架当前 SDK 版本为 `server/src/sdk.js` 导出的 `SDK_VERSION`（当前 `1.7.3`）。
 > 插件用 `minSdkVersion` 声明所需的最低版本；安装（`inspect`/`import`）与运行时加载都会校验，
 > 不满足时给出「需要 SDK ≥ x，当前 y」的提示并拒绝。
 
@@ -519,7 +519,7 @@ zip -r my-plugin.zip my-plugin
 
 Trinity 支持从远程模块仓库获取并安装插件。管理员在「用户设置 → 插件市场」填写仓库地址；GitHub 仓库地址会自动解析为 `raw.githubusercontent.com/<owner>/<repo>/HEAD/index.json`，也可以直接填写任意公开的 `index.json` 地址。若 GitHub Raw 不可达，服务器会自动回退到 jsDelivr CDN（`cdn` / `fastly` / `gcore`），并显示实际来源。
 
-官方模块源：`https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@main`
+官方模块源：`https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@latest`
 
 源码仓库：`https://github.com/YurizonoMika/TrinityPlugins`
 

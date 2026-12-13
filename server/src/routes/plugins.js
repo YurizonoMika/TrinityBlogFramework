@@ -38,8 +38,10 @@ import {
   fetchPluginRepository,
   getPluginRepositoryUrl,
   installPluginFromRepository,
+  installThemeFromRepository,
   setPluginRepositoryUrl,
 } from '../plugin-repository.js'
+import { listThemes } from '../themes.js'
 
 const router = Router()
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024 } })
@@ -182,6 +184,17 @@ router.get('/repository/plugins', requireAuth, requireAdmin, async (req, res) =>
         sdkOk: sdkSatisfies(p.minSdkVersion),
       }
     })
+    const installedThemes = new Map(listThemes().map((t) => [t.id, t]))
+    const themes = index.themes.map((t) => {
+      const current = installedThemes.get(t.id)
+      return {
+        ...t,
+        installed: Boolean(current),
+        installedVersion: current?.version || null,
+        updateAvailable: Boolean(current && compareSemver(t.version, current.version) > 0),
+        sdkOk: sdkSatisfies(t.minSdkVersion),
+      }
+    })
     res.json({
       repository: {
         name: index.name,
@@ -192,6 +205,7 @@ router.get('/repository/plugins', requireAuth, requireAdmin, async (req, res) =>
         fetchedVia: index.fetchedVia || '',
       },
       plugins,
+      themes,
     })
   } catch (err) {
     res.status(400).json({ error: String(err.message || err) })
@@ -200,12 +214,14 @@ router.get('/repository/plugins', requireAuth, requireAdmin, async (req, res) =>
 
 router.post('/repository/install', requireAuth, requireAdmin, async (req, res) => {
   try {
+    const url = req.body?.url || getPluginRepositoryUrl()
+    const id = req.body?.id
+    if (req.body?.kind === 'theme') {
+      const result = await installThemeFromRepository(url, id)
+      return res.status(201).json(result)
+    }
     const owner = manageOwner(req)
-    const result = await installPluginFromRepository(
-      owner.id,
-      req.body?.url || getPluginRepositoryUrl(),
-      req.body?.id
-    )
+    const result = await installPluginFromRepository(owner.id, url, id)
     res.status(201).json(result)
   } catch (err) {
     res.status(400).json({ error: String(err.message || err) })

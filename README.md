@@ -140,7 +140,7 @@ npm start                # 启动后端（同时托管前端与上传文件）
 管理员可以在「用户设置 → 插件市场」填写仓库地址，获取模块列表并直接安装或更新。官方模块源：
 
 ```text
-https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@main
+https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@latest
 ```
 
 源码仓库：[YurizonoMika/TrinityPlugins](https://github.com/YurizonoMika/TrinityPlugins)。仓库根目录需要提供 `index.json`，每个模块条目包含 ZIP 下载地址和 SHA-256；服务器下载后会校验摘要、检查模块 ID 与 SDK 版本，再复用本地 ZIP 安装流程。更新模块时会保留已有的插件 `storage/`。

@@ -107,6 +107,22 @@ interface RepositoryPlugin {
   enabled: boolean
   sdkOk: boolean
 }
+interface RepositoryTheme {
+  id: string
+  name: string
+  version: string
+  author: string
+  description: string
+  minSdkVersion: string
+  preview: string
+  downloadUrl: string
+  sha256: string
+  size: number
+  installed: boolean
+  installedVersion: string | null
+  updateAvailable: boolean
+  sdkOk: boolean
+}
 interface RepositoryInfo {
   name: string
   description: string
@@ -118,6 +134,7 @@ interface RepositoryInfo {
 interface RepositoryResponse {
   repository: RepositoryInfo
   plugins: RepositoryPlugin[]
+  themes: RepositoryTheme[]
 }
 const repoUrl = ref('')
 const repoDefaultUrl = ref('')
@@ -125,13 +142,18 @@ const repoLoading = ref(false)
 const repoError = ref('')
 const repoInfo = ref<RepositoryInfo | null>(null)
 const repoPlugins = ref<RepositoryPlugin[]>([])
+const repoThemes = ref<RepositoryTheme[]>([])
 const repoLoaded = ref(false)
-const repoTypeFilter = ref<'all' | 'plugin' | 'miniapp'>('all')
+const repoTypeFilter = ref<'all' | 'plugin' | 'miniapp' | 'theme'>('all')
 const repoBusyId = ref('')
+const repoThemeBusyId = ref('')
 const filteredRepoPlugins = computed(() =>
   repoTypeFilter.value === 'all'
     ? repoPlugins.value
     : repoPlugins.value.filter((p) => p.type === repoTypeFilter.value)
+)
+const filteredRepoThemes = computed(() =>
+  repoTypeFilter.value === 'all' || repoTypeFilter.value === 'theme' ? repoThemes.value : []
 )
 function permissionText(perms: string[]): string {
   return perms.length ? perms.map((p) => PERMISSION_LABELS[p] || p).join('、') : '无额外权限'
@@ -161,12 +183,14 @@ async function fetchRepository(save = true) {
     const res = await api<RepositoryResponse>(`/plugins/repository/plugins${pluginQuery()}`)
     repoInfo.value = res.repository
     repoPlugins.value = Array.isArray(res.plugins) ? res.plugins : []
+    repoThemes.value = Array.isArray(res.themes) ? res.themes : []
     repoTypeFilter.value = 'all'
     repoLoaded.value = true
   } catch (err: any) {
     repoError.value = err?.message || '获取模块仓库失败'
     repoInfo.value = null
     repoPlugins.value = []
+    repoThemes.value = []
     repoLoaded.value = false
   } finally {
     repoLoading.value = false
@@ -175,6 +199,33 @@ async function fetchRepository(save = true) {
 function useDefaultRepository() {
   if (repoDefaultUrl.value) repoUrl.value = repoDefaultUrl.value
 }
+async function installRepositoryTheme(t: RepositoryTheme) {
+  if (repoThemeBusyId.value || !t.sdkOk) return
+  const action = t.installed ? (t.updateAvailable ? '更新' : '重新安装') : '安装'
+  const ok = await confirmDialog({
+    title: `${action}主题`,
+    message: `确定${action}主题「${t.name}」v${t.version} 吗？主题会覆盖站点现有的同名主题文件（如果存在）。`,
+    confirmText: action,
+    danger: false,
+  })
+  if (!ok) return
+  repoThemeBusyId.value = t.id
+  try {
+    await api('/plugins/repository/install', {
+      method: 'POST',
+      body: { id: t.id, url: repoUrl.value, kind: 'theme' },
+    })
+    notify(`${action}成功：${t.name} v${t.version}`, 'success')
+    await loadThemes()
+    await loadTheme(auth.user?.username || '')
+    await fetchRepository(false)
+  } catch (err: any) {
+    notify(err?.message || `${action}失败`, 'error')
+  } finally {
+    repoThemeBusyId.value = ''
+  }
+}
+
 async function installRepositoryPlugin(p: RepositoryPlugin) {
   if (repoBusyId.value || !p.sdkOk) return
   const action = p.installed ? (p.updateAvailable ? '更新' : '重新安装') : '安装'
@@ -2616,7 +2667,7 @@ const PERMISSION_LABELS: Record<string, string> = {
         <section v-show="tab === 'plugin-market'" class="card">
           <h2 class="panel-title">插件市场</h2>
           <p class="md-muted panel-hint">
-            从远程模块仓库获取插件与小程序，直接安装或更新。安装前会校验仓库索引、SHA-256、模块 ID 与 SDK 版本。
+            从远程模块仓库获取插件、小程序与主题。插件和小程序安装到所选用户，主题为全站安装。安装前会校验仓库索引、SHA-256、模块 ID 与 SDK 版本。
           </p>
 
           <label class="field filled" style="margin-bottom: 16px">
@@ -2666,7 +2717,7 @@ const PERMISSION_LABELS: Record<string, string> = {
             <div v-if="repoInfo" class="repo-meta">
               <strong>{{ repoInfo.name }}</strong>
               <span class="md-muted">
-                {{ repoPlugins.length }} 个模块
+                {{ repoPlugins.length }} 个插件 · {{ repoThemes.length }} 个主题
                 <template v-if="repoInfo.updatedAt"> · 更新于 {{ repoInfo.updatedAt.slice(0, 10) }}</template>
                 <template v-if="repoInfo.fetchedVia"> · 来源 {{ repoInfo.fetchedVia }}</template>
               </span>
@@ -2674,39 +2725,88 @@ const PERMISSION_LABELS: Record<string, string> = {
             </div>
 
             <template v-if="repoLoaded">
-              <div v-if="repoPlugins.some((p) => p.type === 'miniapp')" class="segmented repo-filter">
+              <div class="segmented repo-filter">
                 <button :class="{ active: repoTypeFilter === 'all' }" @click="repoTypeFilter = 'all'">全部</button>
                 <button :class="{ active: repoTypeFilter === 'plugin' }" @click="repoTypeFilter = 'plugin'">插件</button>
-                <button :class="{ active: repoTypeFilter === 'miniapp' }" @click="repoTypeFilter = 'miniapp'">小程序</button>
+                <button
+                  v-if="repoPlugins.some((p) => p.type === 'miniapp')"
+                  :class="{ active: repoTypeFilter === 'miniapp' }"
+                  @click="repoTypeFilter = 'miniapp'"
+                >
+                  小程序
+                </button>
+                <button
+                  v-if="repoThemes.length"
+                  :class="{ active: repoTypeFilter === 'theme' }"
+                  @click="repoTypeFilter = 'theme'"
+                >
+                  主题
+                </button>
               </div>
-              <p v-if="!filteredRepoPlugins.length" class="md-muted tiny">该分类下暂无模块。</p>
-              <div v-for="p in filteredRepoPlugins" :key="p.id" class="plugin-row repo-row">
-                <div class="plugin-row-main">
-                  <div class="plugin-name">
-                    {{ p.name }}
-                    <span class="md-muted">v{{ p.version }}</span>
-                    <span v-if="p.type === 'miniapp'" class="badge">小程序</span>
-                    <span v-if="p.updateAvailable" class="badge">可更新</span>
-                    <span v-else-if="p.installed" class="badge success">已安装</span>
-                    <span v-if="!p.sdkOk" class="badge hidden-badge">需要 SDK {{ p.minSdkVersion }}</span>
-                    <span v-if="p.installed && !p.enabled" class="badge">未启用</span>
+              <p v-if="!filteredRepoPlugins.length && !filteredRepoThemes.length" class="md-muted tiny">该分类下暂无模块。</p>
+
+              <template v-if="repoTypeFilter !== 'theme'">
+                <div v-for="p in filteredRepoPlugins" :key="p.id" class="plugin-row repo-row">
+                  <div class="plugin-row-main">
+                    <div class="plugin-name">
+                      {{ p.name }}
+                      <span class="md-muted">v{{ p.version }}</span>
+                      <span v-if="p.type === 'miniapp'" class="badge">小程序</span>
+                      <span v-if="p.updateAvailable" class="badge">可更新</span>
+                      <span v-else-if="p.installed" class="badge success">已安装</span>
+                      <span v-if="!p.sdkOk" class="badge hidden-badge">需要 SDK {{ p.minSdkVersion }}</span>
+                      <span v-if="p.installed && !p.enabled" class="badge">未启用</span>
+                    </div>
+                    <p class="md-muted tiny">{{ p.description || '（无描述）' }}</p>
+                    <p class="md-muted tiny repo-detail">
+                      <template v-if="p.installedVersion">已安装 v{{ p.installedVersion }} · </template>
+                      权限：{{ permissionText(p.permissions) }}
+                      <template v-if="p.minSdkVersion"> · SDK ≥ {{ p.minSdkVersion }}</template>
+                    </p>
                   </div>
-                  <p class="md-muted tiny">{{ p.description || '（无描述）' }}</p>
-                  <p class="md-muted tiny repo-detail">
-                    <template v-if="p.installedVersion">已安装 v{{ p.installedVersion }} · </template>
-                    权限：{{ permissionText(p.permissions) }}
-                    <template v-if="p.minSdkVersion"> · SDK ≥ {{ p.minSdkVersion }}</template>
-                  </p>
+                  <div class="plugin-row-actions">
+                    <button
+                      class="btn btn-tonal btn-sm"
+                      :disabled="!p.sdkOk || repoBusyId === p.id || (p.installed && !p.updateAvailable)"
+                      @click="installRepositoryPlugin(p)"
+                    >
+                      <span v-if="repoBusyId === p.id" class="spinner" style="width: 14px; height: 14px" />
+                      <AppIcon v-else name="download" :size="16" />
+                      {{ p.installed ? (p.updateAvailable ? '更新' : '已安装') : '安装' }}
+                    </button>
+                  </div>
+                </div>
+              </template>
+
+              <div v-for="t in filteredRepoThemes" :key="`theme:${t.id}`" class="plugin-row repo-row">
+                <div class="plugin-row-main repo-theme-main">
+                  <img v-if="t.preview" class="theme-thumb" :src="t.preview" alt="" />
+                  <div class="repo-theme-text">
+                    <div class="plugin-name">
+                      {{ t.name }}
+                      <span class="md-muted">v{{ t.version }}</span>
+                      <span class="badge">主题</span>
+                      <span v-if="t.updateAvailable" class="badge">可更新</span>
+                      <span v-else-if="t.installed" class="badge success">已安装</span>
+                      <span v-if="!t.sdkOk" class="badge hidden-badge">需要 SDK {{ t.minSdkVersion }}</span>
+                    </div>
+                    <p class="md-muted tiny">{{ t.description || '（无描述）' }}</p>
+                    <p class="md-muted tiny repo-detail">
+                      <template v-if="t.author">{{ t.author }} · </template>
+                      <template v-if="t.installedVersion">已安装 v{{ t.installedVersion }} · </template>
+                      <template v-if="t.minSdkVersion">SDK ≥ {{ t.minSdkVersion }}</template>
+                    </p>
+                  </div>
                 </div>
                 <div class="plugin-row-actions">
                   <button
                     class="btn btn-tonal btn-sm"
-                    :disabled="!p.sdkOk || repoBusyId === p.id || (p.installed && !p.updateAvailable)"
-                    @click="installRepositoryPlugin(p)"
+                    :disabled="!t.sdkOk || repoThemeBusyId === t.id || (t.installed && !t.updateAvailable)"
+                    @click="installRepositoryTheme(t)"
                   >
-                    <span v-if="repoBusyId === p.id" class="spinner" style="width: 14px; height: 14px" />
+                    <span v-if="repoThemeBusyId === t.id" class="spinner" style="width: 14px; height: 14px" />
                     <AppIcon v-else name="download" :size="16" />
-                    {{ p.installed ? (p.updateAvailable ? '更新' : '已安装') : '安装' }}
+                    {{ t.installed ? (t.updateAvailable ? '更新' : '已安装') : '安装' }}
                   </button>
                 </div>
               </div>
@@ -3527,6 +3627,13 @@ const PERMISSION_LABELS: Record<string, string> = {
 }
 .repo-detail {
   margin-top: 3px !important;
+}
+.repo-theme-main {
+  display: flex;
+  align-items: center;
+}
+.repo-theme-text {
+  min-width: 0;
 }
 .plugin-import {
   margin: 8px 0 4px;

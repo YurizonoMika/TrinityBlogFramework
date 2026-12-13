@@ -10,14 +10,17 @@ import {
   sdkSatisfies,
   SDK_VERSION,
 } from './plugins.js'
+import { importTheme, inspectTheme } from './themes.js'
 
 export const DEFAULT_PLUGIN_REPOSITORY =
-  'https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@main'
+  'https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@latest'
 
 const LEGACY_PLUGIN_REPOSITORIES = new Set([
   'https://github.com/yurizonomika/trinityplugins',
   'https://github.com/yurizonomika/trinityplugins/',
   'https://github.com/yurizonomika/trinityplugins.git',
+  'https://cdn.jsdelivr.net/gh/yurizonomika/trinityplugins@main',
+  'https://cdn.jsdelivr.net/gh/yurizonomika/trinityplugins@main/',
 ])
 
 const MAX_INDEX_BYTES = 2 * 1024 * 1024
@@ -223,14 +226,22 @@ function parsePluginIndex(buffer, indexUrl, sourceUrl) {
   if (Number(data.schemaVersion || 1) !== 1) {
     throw new Error(`不支持的模块仓库格式版本：${data.schemaVersion}`)
   }
-  if (!Array.isArray(data.plugins)) throw new Error('仓库 index.json 缺少 plugins 数组')
-  if (data.plugins.length > MAX_PLUGINS) throw new Error(`模块数量超过上限（${MAX_PLUGINS}）`)
+
+  const pluginItems = Array.isArray(data.plugins) ? data.plugins : []
+  const themeItems = Array.isArray(data.themes) ? data.themes : []
+  if (!Array.isArray(data.plugins) && !Array.isArray(data.themes)) {
+    throw new Error('仓库 index.json 缺少 plugins 或 themes 数组')
+  }
+  if (pluginItems.length + themeItems.length > MAX_PLUGINS) {
+    throw new Error(`模块数量超过上限（${MAX_PLUGINS}）`)
+  }
 
   const base = new URL(indexUrl)
   const seen = new Set()
   const plugins = []
+  const themes = []
 
-  for (const item of data.plugins) {
+  for (const item of pluginItems) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       throw new Error('仓库中存在无效的模块条目')
     }
@@ -266,6 +277,45 @@ function parsePluginIndex(buffer, indexUrl, sourceUrl) {
     })
   }
 
+  for (const item of themeItems) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('仓库中存在无效的主题条目')
+    }
+    const id = stringField(item.id, 80).trim()
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error(`主题 id 无效：${id || '(空)'}`)
+    if (seen.has(id)) throw new Error(`主题 id 重复：${id}`)
+    seen.add(id)
+
+    const downloadRaw = stringField(item.download, 2000).trim()
+    if (!downloadRaw) throw new Error(`主题 ${id} 缺少 download`)
+    const download = new URL(downloadRaw, base)
+    assertPublicHttpUrl(download)
+
+    const sha256 = stringField(item.sha256, 64).toLowerCase()
+    if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error(`主题 ${id} 的 sha256 无效`)
+
+    let preview = ''
+    const previewRaw = stringField(item.preview, 2000).trim()
+    if (previewRaw) {
+      const previewUrl = new URL(previewRaw, base)
+      assertPublicHttpUrl(previewUrl)
+      preview = previewUrl.href
+    }
+
+    themes.push({
+      id,
+      name: stringField(item.name, 120).trim() || id,
+      version: stringField(item.version, 50).trim() || '0.0.0',
+      author: stringField(item.author, 120),
+      description: stringField(item.description, 1000),
+      minSdkVersion: stringField(item.minSdkVersion, 50),
+      preview,
+      downloadUrl: download.href,
+      sha256,
+      size: Math.max(0, Number(item.size) || 0),
+    })
+  }
+
   return {
     schemaVersion: 1,
     name: stringField(data.name, 160).trim() || '模块仓库',
@@ -274,6 +324,7 @@ function parsePluginIndex(buffer, indexUrl, sourceUrl) {
     url: indexUrl,
     sourceUrl: sourceUrl || indexUrl,
     plugins,
+    themes,
   }
 }
 
@@ -296,6 +347,46 @@ export async function fetchPluginRepository(input) {
     }
   }
   throw new Error(`无法获取模块仓库（已尝试 ${candidates.length} 个地址）：${errors.join('；')}`)
+}
+
+
+/** Download one theme from the repository, verify its digest, and install/update it. */
+export async function installThemeFromRepository(input, id) {
+  const wanted = String(id || '').trim()
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(wanted)) throw new Error('主题 id 无效')
+
+  const index = await fetchPluginRepository(input)
+  const entry = index.themes.find((t) => t.id === wanted)
+  if (!entry) throw new Error('模块仓库中未找到该主题')
+  if (!sdkSatisfies(entry.minSdkVersion)) {
+    throw new Error(`该主题要求 SDK 版本 ≥ ${entry.minSdkVersion}，当前站点 SDK 版本为 ${SDK_VERSION}`)
+  }
+
+  const buffer = await fetchPublicBuffer(entry.downloadUrl, {
+    maxBytes: MAX_ZIP_BYTES,
+    timeoutMs: 60000,
+    accept: 'application/zip,application/octet-stream',
+  })
+
+  const digest = crypto.createHash('sha256').update(buffer).digest('hex')
+  if (digest !== entry.sha256) {
+    throw new Error('主题包 SHA-256 校验失败，已取消安装')
+  }
+
+  const inspected = inspectTheme(buffer)
+  if (inspected.id !== wanted) {
+    throw new Error(`主题 id 不一致：索引为 ${wanted}，压缩包为 ${inspected.id}`)
+  }
+
+  const theme = importTheme(buffer)
+  return {
+    theme,
+    repository: {
+      name: index.name,
+      url: index.sourceUrl || index.url,
+      indexUrl: index.url,
+    },
+  }
 }
 
 export function getPluginRepositoryUrl() {
