@@ -350,6 +350,7 @@ const ALL_TABS = [
   { id: 'categories', label: '博客分类', icon: 'article', adminOnly: false },
   { id: 'activity', label: '活动集成', icon: 'history', adminOnly: false },
   { id: 'plugins', label: '拓展程序', icon: 'extension', adminOnly: false },
+  { id: 'plugin-market', label: '插件市场', icon: 'store', adminOnly: true },
   { id: 'plugin-prefs', label: '拓展程序首选项', icon: 'tune', adminOnly: false },
   { id: 'notifications', label: '通知', icon: 'notifications', adminOnly: false },
   { id: 'users', label: '用户管理', icon: 'group', adminOnly: true },
@@ -2325,89 +2326,6 @@ const PERMISSION_LABELS: Record<string, string> = {
             <span class="field-label">管理对象</span>
           </label>
 
-          <div v-if="isAdminUser" class="plugin-repository">
-            <div class="repo-head">
-              <div>
-                <span class="repo-title"><AppIcon name="extension" :size="17" />模块仓库</span>
-                <p class="md-muted tiny">指定模块仓库地址后获取列表，可直接安装或更新模块。</p>
-              </div>
-              <button class="btn btn-outlined btn-sm" :disabled="repoLoading" @click="fetchRepository(true)">
-                <span v-if="repoLoading" class="spinner" style="width: 14px; height: 14px" />
-                <AppIcon v-else name="refresh" :size="16" />
-                {{ repoLoaded ? '刷新列表' : '获取模块列表' }}
-              </button>
-            </div>
-
-            <div class="repo-url-row">
-              <label class="field filled repo-field">
-                <input
-                  v-model="repoUrl"
-                  class="field-input"
-                  placeholder=" "
-                  @keyup.enter="fetchRepository(true)"
-                />
-                <span class="field-label">模块仓库地址</span>
-              </label>
-              <button
-                v-if="repoDefaultUrl && repoUrl !== repoDefaultUrl"
-                class="btn btn-outlined btn-sm"
-                @click="useDefaultRepository"
-              >
-                官方仓库
-              </button>
-            </div>
-
-            <p v-if="repoError" class="plugin-error">{{ repoError }}</p>
-
-            <div v-if="repoInfo" class="repo-meta">
-              <strong>{{ repoInfo.name }}</strong>
-              <span class="md-muted">
-                {{ repoPlugins.length }} 个模块
-                <template v-if="repoInfo.updatedAt"> · 更新于 {{ repoInfo.updatedAt.slice(0, 10) }}</template>
-              </span>
-              <a :href="repoInfo.url" target="_blank" rel="noopener" class="repo-link">查看仓库</a>
-            </div>
-
-            <template v-if="repoLoaded">
-              <div v-if="repoPlugins.some((p) => p.type === 'miniapp')" class="segmented repo-filter">
-                <button :class="{ active: repoTypeFilter === 'all' }" @click="repoTypeFilter = 'all'">全部</button>
-                <button :class="{ active: repoTypeFilter === 'plugin' }" @click="repoTypeFilter = 'plugin'">插件</button>
-                <button :class="{ active: repoTypeFilter === 'miniapp' }" @click="repoTypeFilter = 'miniapp'">小程序</button>
-              </div>
-              <p v-if="!filteredRepoPlugins.length" class="md-muted tiny">该分类下暂无模块。</p>
-              <div v-for="p in filteredRepoPlugins" :key="p.id" class="plugin-row repo-row">
-                <div class="plugin-row-main">
-                  <div class="plugin-name">
-                    {{ p.name }}
-                    <span class="md-muted">v{{ p.version }}</span>
-                    <span v-if="p.type === 'miniapp'" class="badge">小程序</span>
-                    <span v-if="p.updateAvailable" class="badge">可更新</span>
-                    <span v-else-if="p.installed" class="badge success">已安装</span>
-                    <span v-if="!p.sdkOk" class="badge hidden-badge">需要 SDK {{ p.minSdkVersion }}</span>
-                    <span v-if="p.installed && !p.enabled" class="badge">未启用</span>
-                  </div>
-                  <p class="md-muted tiny">{{ p.description || '（无描述）' }}</p>
-                  <p class="md-muted tiny repo-detail">
-                    <template v-if="p.installedVersion">已安装 v{{ p.installedVersion }} · </template>
-                    权限：{{ permissionText(p.permissions) }}
-                    <template v-if="p.minSdkVersion"> · SDK ≥ {{ p.minSdkVersion }}</template>
-                  </p>
-                </div>
-                <div class="plugin-row-actions">
-                  <button
-                    class="btn btn-tonal btn-sm"
-                    :disabled="!p.sdkOk || repoBusyId === p.id || (p.installed && !p.updateAvailable)"
-                    @click="installRepositoryPlugin(p)"
-                  >
-                    <span v-if="repoBusyId === p.id" class="spinner" style="width: 14px; height: 14px" />
-                    <AppIcon v-else name="download" :size="16" />
-                    {{ p.installed ? (p.updateAvailable ? '更新' : '已安装') : '安装' }}
-                  </button>
-                </div>
-              </div>
-            </template>
-          </div>
-
           <div v-if="isAdminUser" class="plugin-import">
             <label class="btn btn-filled">
               <span v-if="pluginBusy" class="spinner" style="width: 15px; height: 15px" />
@@ -2691,6 +2609,108 @@ const PERMISSION_LABELS: Record<string, string> = {
               <button class="btn btn-filled" @click="closeManage">完成</button>
             </template>
           </BaseDialog>
+        </section>
+
+        <!-- plugin market -->
+        <section v-show="tab === 'plugin-market'" class="card">
+          <h2 class="panel-title">插件市场</h2>
+          <p class="md-muted panel-hint">
+            从远程模块仓库获取插件与小程序，直接安装或更新。安装前会校验仓库索引、SHA-256、模块 ID 与 SDK 版本。
+          </p>
+
+          <label class="field filled" style="margin-bottom: 16px">
+            <select v-model="pluginOwner" class="field-input" @change="loadInstalledPlugins">
+              <option value="">我自己（{{ auth.user?.username }}）</option>
+              <option v-for="u in pluginUsers" :key="u.username" :value="u.username">
+                {{ u.display_name || u.username }}（@{{ u.username }}）
+              </option>
+            </select>
+            <span class="field-label">安装到</span>
+          </label>
+
+          <div v-if="isAdminUser" class="plugin-repository">
+            <div class="repo-head">
+              <div>
+                <span class="repo-title"><AppIcon name="extension" :size="17" />模块仓库</span>
+                <p class="md-muted tiny">指定模块仓库地址后获取列表，可直接安装或更新模块。</p>
+              </div>
+              <button class="btn btn-outlined btn-sm" :disabled="repoLoading" @click="fetchRepository(true)">
+                <span v-if="repoLoading" class="spinner" style="width: 14px; height: 14px" />
+                <AppIcon v-else name="refresh" :size="16" />
+                {{ repoLoaded ? '刷新列表' : '获取模块列表' }}
+              </button>
+            </div>
+
+            <div class="repo-url-row">
+              <label class="field filled repo-field">
+                <input
+                  v-model="repoUrl"
+                  class="field-input"
+                  placeholder=" "
+                  @keyup.enter="fetchRepository(true)"
+                />
+                <span class="field-label">模块仓库地址</span>
+              </label>
+              <button
+                v-if="repoDefaultUrl && repoUrl !== repoDefaultUrl"
+                class="btn btn-outlined btn-sm"
+                @click="useDefaultRepository"
+              >
+                官方仓库
+              </button>
+            </div>
+
+            <p v-if="repoError" class="plugin-error">{{ repoError }}</p>
+
+            <div v-if="repoInfo" class="repo-meta">
+              <strong>{{ repoInfo.name }}</strong>
+              <span class="md-muted">
+                {{ repoPlugins.length }} 个模块
+                <template v-if="repoInfo.updatedAt"> · 更新于 {{ repoInfo.updatedAt.slice(0, 10) }}</template>
+              </span>
+              <a :href="repoInfo.url" target="_blank" rel="noopener" class="repo-link">查看仓库</a>
+            </div>
+
+            <template v-if="repoLoaded">
+              <div v-if="repoPlugins.some((p) => p.type === 'miniapp')" class="segmented repo-filter">
+                <button :class="{ active: repoTypeFilter === 'all' }" @click="repoTypeFilter = 'all'">全部</button>
+                <button :class="{ active: repoTypeFilter === 'plugin' }" @click="repoTypeFilter = 'plugin'">插件</button>
+                <button :class="{ active: repoTypeFilter === 'miniapp' }" @click="repoTypeFilter = 'miniapp'">小程序</button>
+              </div>
+              <p v-if="!filteredRepoPlugins.length" class="md-muted tiny">该分类下暂无模块。</p>
+              <div v-for="p in filteredRepoPlugins" :key="p.id" class="plugin-row repo-row">
+                <div class="plugin-row-main">
+                  <div class="plugin-name">
+                    {{ p.name }}
+                    <span class="md-muted">v{{ p.version }}</span>
+                    <span v-if="p.type === 'miniapp'" class="badge">小程序</span>
+                    <span v-if="p.updateAvailable" class="badge">可更新</span>
+                    <span v-else-if="p.installed" class="badge success">已安装</span>
+                    <span v-if="!p.sdkOk" class="badge hidden-badge">需要 SDK {{ p.minSdkVersion }}</span>
+                    <span v-if="p.installed && !p.enabled" class="badge">未启用</span>
+                  </div>
+                  <p class="md-muted tiny">{{ p.description || '（无描述）' }}</p>
+                  <p class="md-muted tiny repo-detail">
+                    <template v-if="p.installedVersion">已安装 v{{ p.installedVersion }} · </template>
+                    权限：{{ permissionText(p.permissions) }}
+                    <template v-if="p.minSdkVersion"> · SDK ≥ {{ p.minSdkVersion }}</template>
+                  </p>
+                </div>
+                <div class="plugin-row-actions">
+                  <button
+                    class="btn btn-tonal btn-sm"
+                    :disabled="!p.sdkOk || repoBusyId === p.id || (p.installed && !p.updateAvailable)"
+                    @click="installRepositoryPlugin(p)"
+                  >
+                    <span v-if="repoBusyId === p.id" class="spinner" style="width: 14px; height: 14px" />
+                    <AppIcon v-else name="download" :size="16" />
+                    {{ p.installed ? (p.updateAvailable ? '更新' : '已安装') : '安装' }}
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+
         </section>
 
         <!-- plugin preferences (multi-level) -->

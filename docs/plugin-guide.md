@@ -517,7 +517,7 @@ zip -r my-plugin.zip my-plugin
 
 ## 模块仓库
 
-Trinity 支持从远程模块仓库获取并安装插件。管理员在「用户设置 → 拓展程序 → 模块仓库」填写仓库地址；GitHub 仓库地址会自动解析为 `raw.githubusercontent.com/<owner>/<repo>/HEAD/index.json`，也可以直接填写任意公开的 `index.json` 地址。
+Trinity 支持从远程模块仓库获取并安装插件。管理员在「用户设置 → 插件市场」填写仓库地址；GitHub 仓库地址会自动解析为 `raw.githubusercontent.com/<owner>/<repo>/HEAD/index.json`，也可以直接填写任意公开的 `index.json` 地址。
 
 官方仓库：`https://github.com/YurizonoMika/TrinityPlugins`
 

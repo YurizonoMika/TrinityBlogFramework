@@ -6,7 +6,7 @@
 
 ### 新增
 
-- 用户设置 → 拓展程序新增「模块仓库」：可配置远程仓库地址、获取模块列表、在线安装或更新模块。
+- 用户设置新增「插件市场」独立设置项：可配置远程仓库地址、获取模块列表、在线安装或更新模块。
 - 官方模块仓库：[YurizonoMika/TrinityPlugins](https://github.com/YurizonoMika/TrinityPlugins)。
 
 ## [1.0.0] - 2026-10-13
