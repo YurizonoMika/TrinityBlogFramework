@@ -189,6 +189,7 @@ router.get('/repository/plugins', requireAuth, requireAdmin, async (req, res) =>
         updatedAt: index.updatedAt,
         url: index.sourceUrl || index.url,
         indexUrl: index.url,
+        fetchedVia: index.fetchedVia || '',
       },
       plugins,
     })

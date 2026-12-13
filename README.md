@@ -145,6 +145,8 @@ https://github.com/YurizonoMika/TrinityPlugins
 
 仓库根目录需要提供 `index.json`，每个模块条目包含 ZIP 下载地址和 SHA-256；服务器下载后会校验摘要、检查模块 ID 与 SDK 版本，再复用本地 ZIP 安装流程。更新模块时会保留已有的插件 `storage/`。
 
+如果服务器无法访问 `raw.githubusercontent.com`，插件市场会自动尝试 jsDelivr CDN（`cdn` / `fastly` / `gcore`），并在界面显示实际使用的来源。
+
 ### 插件包结构
 
 ```

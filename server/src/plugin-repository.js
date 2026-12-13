@@ -78,15 +78,13 @@ async function fetchPublicBuffer(input, { maxBytes, timeoutMs = 15000, accept = 
 }
 
 /**
- * Turn a user-facing repository address into the index.json URL.
+ * Candidate index.json URLs for a repository address.
  *
- * Supported:
- * - https://github.com/<owner>/<repo>
- * - https://github.com/<owner>/<repo>/blob/<branch>/<path>.json
- * - any direct .json URL
- * - any base URL whose index.json lives at <base>/index.json
+ * GitHub Raw is tried first. The jsDelivr mirror is a fallback for networks
+ * (notably some mainland China hosts) where raw.githubusercontent.com is not
+ * reachable. Direct .json/base URLs have only one candidate.
  */
-export function normalizeRepositoryUrl(input) {
+export function repositoryIndexCandidates(input) {
   const raw = String(input || '').trim()
   if (!raw) throw new Error('请输入模块仓库地址')
   let url
@@ -105,22 +103,84 @@ export function normalizeRepositoryUrl(input) {
     if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) {
       throw new Error('GitHub 仓库地址格式不正确')
     }
+
     if (parts[2] === 'blob' && parts.length >= 5) {
       const branch = parts[3]
       const file = parts.slice(4).join('/')
       if (!file.toLowerCase().endsWith('.json')) throw new Error('GitHub 文件地址必须指向 .json')
-      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${file}`
-      return assertPublicHttpUrl(rawUrl).href
+      return dedupeCandidates([
+        {
+          label: 'GitHub Raw',
+          url: assertPublicHttpUrl(
+            `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${file}`
+          ).href,
+        },
+        {
+          label: 'jsDelivr',
+          url: assertPublicHttpUrl(
+            `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${file}`
+          ).href,
+        },
+      ])
     }
-    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/index.json`
-    return assertPublicHttpUrl(rawUrl).href
+
+    if (parts[2] === 'tree' && parts.length >= 4) {
+      const branch = parts[3]
+      const sub = parts.slice(4).join('/')
+      const suffix = sub ? `${sub.replace(/\/+$/, '')}/index.json` : 'index.json'
+      return dedupeCandidates([
+        {
+          label: 'GitHub Raw',
+          url: assertPublicHttpUrl(
+            `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${suffix}`
+          ).href,
+        },
+        {
+          label: 'jsDelivr',
+          url: assertPublicHttpUrl(
+            `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${suffix}`
+          ).href,
+        },
+      ])
+    }
+
+    const base = `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/index.json`
+    const cdnHosts = ['cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net']
+    const cdnCandidates = []
+    for (const branch of ['main', 'master']) {
+      for (const host of cdnHosts) {
+        cdnCandidates.push({
+          label: `jsDelivr ${host.replace('.jsdelivr.net', '')} (${branch})`,
+          url: assertPublicHttpUrl(`https://${host}/gh/${owner}/${repo}@${branch}/index.json`).href,
+        })
+      }
+    }
+    return dedupeCandidates([
+      { label: 'GitHub Raw', url: assertPublicHttpUrl(base).href },
+      ...cdnCandidates,
+    ])
   }
 
-  if (url.pathname.toLowerCase().endsWith('.json')) return url.href
+  if (url.pathname.toLowerCase().endsWith('.json')) {
+    return [{ label: 'Direct', url: url.href }]
+  }
   url.pathname = `${url.pathname.replace(/\/+$/, '')}/index.json`
   url.search = ''
   url.hash = ''
-  return url.href
+  return [{ label: 'Direct', url: url.href }]
+}
+
+function dedupeCandidates(list) {
+  const seen = new Set()
+  return list.filter((item) => {
+    if (seen.has(item.url)) return false
+    seen.add(item.url)
+    return true
+  })
+}
+
+function normalizeRepositoryUrl(input) {
+  return repositoryIndexCandidates(input)[0].url
 }
 
 function stringField(value, max = 500) {
@@ -212,13 +272,23 @@ function parsePluginIndex(buffer, indexUrl, sourceUrl) {
 
 /** Fetch and validate a plugin repository index. */
 export async function fetchPluginRepository(input) {
-  const indexUrl = normalizeRepositoryUrl(input)
-  const buffer = await fetchPublicBuffer(indexUrl, {
-    maxBytes: MAX_INDEX_BYTES,
-    timeoutMs: 15000,
-    accept: 'application/json',
-  })
-  return parsePluginIndex(buffer, indexUrl, String(input || '').trim())
+  const candidates = repositoryIndexCandidates(input)
+  const errors = []
+  for (const candidate of candidates) {
+    try {
+      const buffer = await fetchPublicBuffer(candidate.url, {
+        maxBytes: MAX_INDEX_BYTES,
+        timeoutMs: 12000,
+        accept: 'application/json',
+      })
+      const index = parsePluginIndex(buffer, candidate.url, String(input || '').trim())
+      index.fetchedVia = candidate.label
+      return index
+    } catch (err) {
+      errors.push(`${candidate.label}: ${String(err?.message || err)}`)
+    }
+  }
+  throw new Error(`无法获取模块仓库（已尝试 ${candidates.length} 个地址）：${errors.join('；')}`)
 }
 
 export function getPluginRepositoryUrl() {

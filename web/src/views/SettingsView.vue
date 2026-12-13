@@ -113,6 +113,7 @@ interface RepositoryInfo {
   updatedAt: string
   url: string
   indexUrl: string
+  fetchedVia?: string
 }
 interface RepositoryResponse {
   repository: RepositoryInfo
@@ -2667,6 +2668,7 @@ const PERMISSION_LABELS: Record<string, string> = {
               <span class="md-muted">
                 {{ repoPlugins.length }} 个模块
                 <template v-if="repoInfo.updatedAt"> · 更新于 {{ repoInfo.updatedAt.slice(0, 10) }}</template>
+                <template v-if="repoInfo.fetchedVia"> · 来源 {{ repoInfo.fetchedVia }}</template>
               </span>
               <a :href="repoInfo.url" target="_blank" rel="noopener" class="repo-link">查看仓库</a>
             </div>
