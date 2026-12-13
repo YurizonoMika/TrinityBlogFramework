@@ -11,7 +11,14 @@ import {
   SDK_VERSION,
 } from './plugins.js'
 
-export const DEFAULT_PLUGIN_REPOSITORY = 'https://github.com/YurizonoMika/TrinityPlugins'
+export const DEFAULT_PLUGIN_REPOSITORY =
+  'https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@main'
+
+const LEGACY_PLUGIN_REPOSITORIES = new Set([
+  'https://github.com/yurizonomika/trinityplugins',
+  'https://github.com/yurizonomika/trinityplugins/',
+  'https://github.com/yurizonomika/trinityplugins.git',
+])
 
 const MAX_INDEX_BYTES = 2 * 1024 * 1024
 const MAX_ZIP_BYTES = 60 * 1024 * 1024
@@ -293,7 +300,10 @@ export async function fetchPluginRepository(input) {
 
 export function getPluginRepositoryUrl() {
   const stored = String(getSetting('plugin_repository', '') || '').trim()
-  return stored || DEFAULT_PLUGIN_REPOSITORY
+  if (!stored) return DEFAULT_PLUGIN_REPOSITORY
+  // Migrate the previous official GitHub Raw default to the jsDelivr mirror.
+  if (LEGACY_PLUGIN_REPOSITORIES.has(stored.toLowerCase())) return DEFAULT_PLUGIN_REPOSITORY
+  return stored
 }
 
 /** Validate and persist the user-facing repository address. */

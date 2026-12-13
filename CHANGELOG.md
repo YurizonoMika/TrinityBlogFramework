@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.7.2] - 2026-12-13
+
+与插件 SDK / API 版本 **1.7.2** 对齐。
+
+### 变更
+
+- 官方插件源默认改为 jsDelivr 镜像：`https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@main`，避免部分服务器无法访问 GitHub Raw。
+- 已保存旧官方地址 `https://github.com/YurizonoMika/TrinityPlugins` 的站点会自动使用新的 jsDelivr 默认源；GitHub 仓库仍作为源码仓库保留。
+- 保留 GitHub Raw 与 jsDelivr 的自动回退能力。
+
 ## [1.7.1] - 2026-12-13
 
 与插件 SDK / API 版本 **1.7.1** 对齐。
@@ -70,6 +80,7 @@
 - AGPL-3.0-or-later 许可，含 `LICENSE` / `NOTICE` / `THIRD-PARTY-LICENSES.md`
 - 源文件统一 SPDX 头；`npm run licenses` 重新生成第三方许可清单
 
+[1.7.2]: https://github.com/YurizonoMika/TrinityBlogFramework/releases/tag/v1.7.2
 [1.7.1]: https://github.com/YurizonoMika/TrinityBlogFramework/releases/tag/v1.7.1
 [1.7.0]: https://github.com/YurizonoMika/TrinityBlogFramework/releases/tag/v1.7.0
 [1.0.0]: https://github.com/YurizonoMika/TrinityBlogFramework/releases/tag/v1.0.0
