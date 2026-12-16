@@ -2,6 +2,11 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.8.0] - 未发布
+
+- 新增「主屏幕主题」插件分类，支持使用 HTML、CSS 和 JavaScript 自定义个人主页和卡片，兼容纯 CSS 主题。拓展程序和插件市场均可筛选此分类。
+- 在个人资料中选择主页样式，沿用插件的用户归属和访客可见性。附带[远山交互示例](./docs/interactive-home/)和[纸页样式示例](./docs/home-theme-example/)。
+
 ## [1.7.3] - 2026-12-13
 
 与插件 SDK / API 版本 **1.7.3** 对齐。

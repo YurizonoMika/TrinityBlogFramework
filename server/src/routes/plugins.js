@@ -5,7 +5,7 @@ import { Router } from 'express'
 import multer from 'multer'
 import crypto from 'node:crypto'
 import { extname } from 'node:path'
-import { db, primaryUserId } from '../db.js'
+import { db, getUserSetting, primaryUserId } from '../db.js'
 import { requireAuth, requireAdmin, verifyToken, can, sessionUser, isAdminUser } from '../auth.js'
 import { pageUsername } from '../scope.js'
 import {
@@ -16,6 +16,7 @@ import {
   updatePluginState,
   getRuntimeManifest,
   getPluginStates,
+  getHomeTheme,
   getPluginUi,
   pluginAssetPath,
   callRoute,
@@ -348,6 +349,23 @@ router.get('/runtime', (req, res) => {
   // only the owner's own session may load their private (non-visitor) plugins
   const canSeePrivate = Boolean(viewer && owner && viewer.id === owner.id)
   res.json({ plugins: getRuntimeManifest(canSeePrivate, owner ? owner.id : primaryUserId()) })
+})
+
+// Theme modules are scoped to the displayed profile, even for signed-in visitors.
+router.get('/home-theme/:userId/:id/:rev/*', (req, res) => {
+  const userId = Number(req.params.userId)
+  const { id, rev } = req.params
+  const file = req.params[0]
+  res.set('Cache-Control', 'private, no-store')
+  if (file !== 'home.js' && !file.startsWith('sources/')) return res.status(404).end()
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || getUserSetting(userId, 'homepage', {})?.homeThemeId !== id) {
+    return res.status(404).end()
+  }
+  const theme = getHomeTheme(userId, id, sessionUser(req)?.id === userId)
+  if (theme?.assetBase !== `/api/plugins/home-theme/${userId}/${id}/${rev}/`) return res.status(404).end()
+  const path = pluginAssetPath(userId, id, file)
+  if (!path) return res.status(404).end()
+  res.sendFile(path)
 })
 
 // plugin static assets (ui.js, images bundled with the plugin)

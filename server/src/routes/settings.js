@@ -6,7 +6,8 @@ import sharp from 'sharp'
 import { readdirSync, statSync, renameSync, rmSync, existsSync } from 'node:fs'
 import { join, extname, resolve, sep } from 'node:path'
 import { db, getSetting, setSetting, getUserSetting, setUserSetting, primaryUserId, UPLOAD_DIR } from '../db.js'
-import { requireAuth, requireAdmin, hashPassword, verifyPassword, publicUser, isAdminUser } from '../auth.js'
+import { requireAuth, requireAdmin, hashPassword, verifyPassword, publicUser, isAdminUser, sessionUser } from '../auth.js'
+import { getHomeTheme } from '../plugins.js'
 import { extractSeedColor, resolveThemeSource } from '../seed.js'
 import { pageUsername } from '../scope.js'
 import { themeExists } from '../themes.js'
@@ -93,7 +94,13 @@ router.get('/public', (req, res) => {
       integrations: {},
     })
   }
-  res.json(buildPublic(user))
+  const data = buildPublic(user)
+  if (req.query.includeHomeTheme === '1') {
+    const id = getUserSetting(user.id, 'homepage', {})?.homeThemeId
+    res.set('Cache-Control', 'private, no-store')
+    data.homeTheme = getHomeTheme(user.id, id, sessionUser(req)?.id === user.id)
+  }
+  res.json(data)
 })
 
 router.get('/', requireAuth, (req, res) => {
@@ -107,7 +114,10 @@ router.get('/', requireAuth, (req, res) => {
     theme: getUserSetting(target.id, 'theme', ''),
     themeOptions: getUserSetting(target.id, 'theme_options', {}),
     profile: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(target.id)),
-    homepage: userHomepage(target.id),
+    homepage: {
+      ...userHomepage(target.id),
+      homeThemeId: getUserSetting(target.id, 'homepage', {})?.homeThemeId || '',
+    },
     isAdmin: isAdminUser(req.user),
     nintendoServer: isAdminUser(req.user) ? getNintendoServerConfig() : undefined,
   })
@@ -116,9 +126,14 @@ router.get('/', requireAuth, (req, res) => {
 // per-user homepage banner / welcome copy
 router.put('/homepage', requireAuth, (req, res) => {
   const target = targetUser(req)
-  const { banner, subtitle, description } = req.body || {}
+  const { banner, subtitle, description, homeThemeId } = req.body || {}
   const current = getUserSetting(target.id, 'homepage', {})
+  if (homeThemeId !== undefined && homeThemeId !== '' &&
+      (typeof homeThemeId !== 'string' || !getHomeTheme(target.id, homeThemeId, true))) {
+    return res.status(400).json({ error: '主屏幕主题不存在或未启用' })
+  }
   const next = {
+    homeThemeId: homeThemeId ?? current.homeThemeId ?? '',
     banner: banner !== undefined ? String(banner || '') : current.banner || '',
     subtitle: subtitle !== undefined ? String(subtitle || '') : current.subtitle || '',
     description: description !== undefined ? String(description || '') : current.description || '',

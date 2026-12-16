@@ -2,6 +2,7 @@
 // Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika)
 
 import vm from 'node:vm'
+import { randomUUID } from 'node:crypto'
 import AdmZip from 'adm-zip'
 import { SDK_VERSION, compareSemver, sdkSatisfies } from './sdk.js'
 import { sendPluginNotification } from './notifications.js'
@@ -262,8 +263,35 @@ function readManifest(dir) {
 
 const MINIAPP_LAUNCH_MODES = ['card', 'fullscreen', 'both']
 
-function pluginType(manifest) {
-  return manifest.type === 'miniapp' ? 'miniapp' : 'plugin'
+export function pluginType(manifest) {
+  return ['miniapp', 'home-theme'].includes(manifest.type) ? manifest.type : 'plugin'
+}
+
+const HOME_FILES = { 'home.css': 256 * 1024, 'home.html': 512 * 1024, 'home.js': 1024 * 1024 }
+
+// The same file checks apply to ZIP inspection and reloads from disk after a restore.
+function readHomeTheme(read) {
+  const files = {}
+  for (const [name, max] of Object.entries(HOME_FILES)) {
+    const file = read(name)
+    if (!file) continue
+    if (file.size > max) throw new Error(`${name} 不能超过 ${max / 1024} KiB`)
+    const bytes = file.data()
+    if (bytes.length > max || !bytes.toString('utf8').trim()) throw new Error(`${name} 为空或超出大小限制`)
+    files[name] = bytes.toString('utf8')
+  }
+  if (!Object.keys(files).length) throw new Error('主屏幕主题需要 home.css、home.html 或 home.js')
+  return { css: files['home.css'] || '', html: files['home.html'] || '', hasScript: !!files['home.js'] }
+}
+
+/** Resolve the selected plugin in the page owner's runtime, never the viewer's. */
+export function getHomeTheme(userId, id, canSeePrivate) {
+  if (!id) return null
+  const entry = runtime.get(`${userId}:${id}`)
+  if (!entry?.homeTheme) return null
+  const state = getPluginStates(userId)[id]
+  if (!state?.enabled || (!canSeePrivate && !state.visitor)) return null
+  return { id, ...entry.homeTheme, visitor: Boolean(state.visitor) }
 }
 
 /** Normalized miniapp metadata (lenient: invalid values fall back to defaults). */
@@ -287,9 +315,20 @@ function miniappMeta(manifest) {
 }
 
 /** Strict validation used at install time so bad manifests fail early. */
-function validateMiniappManifest(manifest, zip = null, rootPrefix = '') {
-  if (manifest.type !== undefined && manifest.type !== 'plugin' && manifest.type !== 'miniapp') {
-    throw new Error('plugin.json 的 type 只能是 "plugin" 或 "miniapp"')
+function validatePluginType(manifest, zip, rootPrefix) {
+  if (manifest.type !== undefined && pluginType(manifest) !== manifest.type) {
+    throw new Error('plugin.json 的 type 只能是 "plugin"、"miniapp" 或 "home-theme"')
+  }
+  if (manifest.type === 'home-theme') {
+    readHomeTheme((name) => {
+      const file = zip.getEntry(rootPrefix + name)
+      return file && !file.isDirectory && { size: file.header.size, data: () => file.getData() }
+    })
+    if (['app.js', 'ui.js', 'ui.ux'].some((name) => zip.getEntry(rootPrefix + name)) ||
+        manifest.permissions?.length || manifest.api?.length || manifest.miniapp) {
+      throw new Error('主屏幕主题使用 home.html、home.css 和 home.js，请移除普通插件入口、权限、API 和小程序声明')
+    }
+    return
   }
   if (manifest.miniapp === undefined) return
   const m = manifest.miniapp
@@ -400,6 +439,7 @@ export function listPlugins(userId) {
       hasUi: meta.hasUi,
       hasJs: meta.hasJs,
       hasSources: existsSync(join(pluginDir(userId, id), 'sources')),
+      hasHomeScript: manifest.type === 'home-theme' && existsSync(join(pluginDir(userId, id), 'home.js')),
       hasApp: existsSync(join(pluginDir(userId, id), 'app.js')),
       rev: meta.rev,
       enabled: state.enabled === undefined ? false : Boolean(state.enabled),
@@ -450,14 +490,14 @@ export function parsePluginPackage(buffer) {
   const id = String(manifest.id || '').trim()
   if (!ID_RE.test(id)) throw new Error('plugin.json 的 id 无效（只允许小写字母、数字、连字符）')
   if (!manifest.name) throw new Error('plugin.json 缺少 name')
-  validateMiniappManifest(manifest, zip, rootPrefix)
+  validatePluginType(manifest, zip, rootPrefix)
   normalizeApiDeclarations(manifest)
   return { zip, manifest, id, rootPrefix }
 }
 
 /** Read a plugin package's metadata for a pre-install confirmation dialog. */
 export function inspectPlugin(buffer, ownerId = null) {
-  const { manifest, id } = parsePluginPackage(buffer)
+  const { manifest, id, zip, rootPrefix } = parsePluginPackage(buffer)
   const minSdkVersion = String(manifest.minSdkVersion || manifest.sdkVersion || '')
   const existing = ownerId != null ? listPlugins(ownerId).find((p) => p.id === id) : null
   return {
@@ -474,6 +514,7 @@ export function inspectPlugin(buffer, ownerId = null) {
     sdkVersion: SDK_VERSION,
     sdkOk: sdkSatisfies(minSdkVersion),
     // installing a package whose id already exists is an update
+    hasHomeScript: manifest.type === 'home-theme' && !!zip.getEntry(rootPrefix + 'home.js'),
     update: Boolean(existing),
     existingVersion: existing ? existing.version : null,
   }
@@ -578,6 +619,8 @@ export function deletePlugin(userId, id) {
   const states = getPluginStates(userId)
   delete states[id]
   setPluginStates(userId, states)
+  const homepage = getUserSetting(userId, 'homepage', {})
+  if (homepage?.homeThemeId === id) setUserSetting(userId, 'homepage', { ...homepage, homeThemeId: '' })
 }
 
 export function updatePluginState(userId, id, patch) {
@@ -834,7 +877,7 @@ function loadPlugin(userId, id) {
     return markError(userId, id, `需要 SDK ≥ ${minSdkVersion}，当前站点 SDK 为 ${SDK_VERSION}`)
   }
   const appPath = join(dir, 'app.js')
-  if (!existsSync(appPath)) return markError(userId, id, 'app.js 缺失')
+  if (manifest.type !== 'home-theme' && !existsSync(appPath)) return markError(userId, id, 'app.js 缺失')
 
   let api
   try {
@@ -845,11 +888,21 @@ function loadPlugin(userId, id) {
 
   const registrations = { routes: {}, apis: {}, api, cardSources: {}, pages: [], widgets: [], overlays: [], topbars: [], footer: [], postModules: [], editorTools: [], settings: [], notificationSettings: [] }
   try {
-    const sandbox = buildSandbox(userId, id, manifest, dir, registrations)
-    const context = vm.createContext(sandbox)
-    const code = readFileSync(appPath, 'utf-8')
-    vm.runInContext(code, context, { filename: `plugin:${userId}/${id}/app.js`, timeout: SCRIPT_TIMEOUT })
-    runtime.set(`${userId}:${id}`, { manifest, dir, registrations, userId })
+    let homeTheme = null
+    if (manifest.type === 'home-theme') {
+      homeTheme = readHomeTheme((name) => {
+        const path = join(dir, name)
+        return existsSync(path) && { size: statSync(path).size, data: () => readFileSync(path) }
+      })
+      // A revision in the path also invalidates relative module imports on update.
+      homeTheme.assetBase = `/api/plugins/home-theme/${userId}/${id}/${randomUUID()}/`
+    } else {
+      const sandbox = buildSandbox(userId, id, manifest, dir, registrations)
+      const context = vm.createContext(sandbox)
+      const code = readFileSync(appPath, 'utf-8')
+      vm.runInContext(code, context, { filename: `plugin:${userId}/${id}/app.js`, timeout: SCRIPT_TIMEOUT })
+    }
+    runtime.set(`${userId}:${id}`, { manifest, dir, registrations, userId, homeTheme })
     clearError(userId, id)
   } catch (err) {
     markError(userId, id, String(err?.message || err))
@@ -970,6 +1023,13 @@ export function loadAllPlugins() {
   }
 }
 
+/** Clear all in-memory plugin runtimes and caches, then reload from disk (e.g. after backup restore). */
+export function reloadAllPlugins() {
+  runtime.clear()
+  invalidatePluginCache(null)
+  loadAllPlugins()
+}
+
 /* ------------------------------------------------------------------ */
 /* runtime access                                                      */
 /* ------------------------------------------------------------------ */
@@ -1002,6 +1062,7 @@ export function getRuntimeManifest(canSeePrivate, userId) {
       hasJs: meta.hasJs,
       assetBase: `/api/plugins/${id}/asset`,
       type: pluginType(manifest),
+      ...(entry.homeTheme ? { hasHomeScript: entry.homeTheme.hasScript, visitor: Boolean(state.visitor), description: manifest.description || '' } : {}),
       miniapp: pluginType(manifest) === 'miniapp' ? miniappMeta(manifest) : null,
       capabilities: manifest.capabilities || {},
       pages: registrations.pages,

@@ -1,0 +1,8 @@
+{
+  "id": "folio-home",
+  "type": "home-theme",
+  "name": "纸页",
+  "version": "1.0.0",
+  "minSdkVersion": "1.8.0",
+  "description": "左侧名片与右侧单栏卡片，搭配细分隔线和衬线标题。小屏幕自动切换为上下布局。"
+}

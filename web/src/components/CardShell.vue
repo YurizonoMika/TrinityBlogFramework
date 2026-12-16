@@ -34,6 +34,8 @@ const TYPE_META: Record<string, { icon: string; label: string }> = {
 <template>
   <section
     class="card-shell"
+    :data-card-type="card.type"
+    :data-card-width="card.width"
     :class="{
       full: card.width === 'full',
       dragging,

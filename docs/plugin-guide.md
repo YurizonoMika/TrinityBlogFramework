@@ -23,6 +23,7 @@
 12. [完整示例：便签插件](#完整示例便签插件)
 13. [API 速查](#api-速查)
 14. [小程序（type: miniapp）](#小程序type-miniapp)
+15. [主屏幕主题](#home-theme)
 
 ---
 
@@ -83,7 +84,7 @@ zip -r hello-plugin.zip hello-plugin
 ```
 my-plugin/
 ├── plugin.json     # 必需：元信息与声明的权限
-├── app.js          # 必需：服务端主代码（沙箱执行）
+├── app.js          # 普通插件和小程序必需，主屏幕主题使用 home.*
 ├── ui.ux           # 可选：前端 HTML 模板（渲染进 shadow root，可含 <style>）
 ├── ui.js           # 可选：前端逻辑（ES 模块，导出 mount(ctx)）
 └── sources/        # 可选：静态资源（图片等），通过 /api/plugins/<id>/asset/<path> 访问
@@ -92,7 +93,7 @@ my-plugin/
 约束：
 
 - `plugin.json` 中的 `id` 必须匹配 `^[a-z0-9][a-z0-9-]*$`（小写字母、数字、连字符）。
-- 缺少 `plugin.json` 或 `app.js` 时插件会进入「加载失败」状态并在管理面板显示错误。
+- 普通插件与小程序必须提供 `app.js`。主屏幕主题使用 [独立入口](#home-theme)。
 - 包内路径不允许包含 `..`。
 
 ---
@@ -103,6 +104,7 @@ my-plugin/
 |---|---|---|---|
 | `id` | string | ✅ | 唯一标识，`^[a-z0-9][a-z0-9-]*$` |
 | `name` | string | ✅ | 显示名称 |
+| `type` | string |  | `plugin`（默认）、`miniapp` 或 `home-theme` |
 | `version` | string |  | 语义化版本，建议每次改动都递增 |
 | `description` | string |  | 简介 |
 | `author` | string |  | 作者 |
@@ -111,7 +113,7 @@ my-plugin/
 | `capabilities` | object |  | 能力声明（信息性，供管理面板展示） |
 | `api` | object[] |  | 对外 API 端点声明（见「对外 API 端点」） |
 
-> **SDK 版本**：框架当前 SDK 版本为 `server/src/sdk.js` 导出的 `SDK_VERSION`（当前 `1.7.3`）。
+> **SDK 版本**：框架当前 SDK 版本为 `server/src/sdk.js` 导出的 `SDK_VERSION`（当前 `1.8.0`）。
 > 插件用 `minSdkVersion` 声明所需的最低版本；安装（`inspect`/`import`）与运行时加载都会校验，
 > 不满足时给出「需要 SDK ≥ x，当前 y」的提示并拒绝。
 
@@ -775,3 +777,123 @@ export function mount(ctx) {
 > `examples/web-embed`（内嵌网页）演示了**帖子内嵌 iframe**（需站点 CSP 允许 `frame-src`）与
 > 加载前征询访问者的模式；`examples/public-api`（对外 API）演示了 `public` / `owner` / `admin` /
 > `token` 四种端点、CORS 预检与 `reply` 自定义响应。
+
+
+<a id="home-theme"></a>
+
+## 主屏幕主题
+
+SDK 1.8.0 起，管理员可以为指定账户安装多个主屏幕主题。用户在「用户设置 → 个人资料 → 主屏幕主题」中选择一个样式并保存资料，也可随时选回「默认布局」。站长的选择同时应用于 `/` 和自己的 `/user/:username`。博客、动态、设置页及原有主题选择保持独立。
+
+### 制作与安装
+
+将文件放在 ZIP 根目录或同一个顶层目录中。[远山](./interactive-home/) 演示自定义 HTML、CSS、JS 和卡片外框，[纸页](./home-theme-example/) 演示保留原生主页结构的纯 CSS 主题。
+
+| 文件 | 用途 |
+|---|---|
+| `plugin.json` | 必需。声明 `"type": "home-theme"`、`id`、`name` 和 `"minSdkVersion": "1.8.0"` |
+| `home.html` | 可选的 HTML 片段，最大 512 KiB |
+| `home.css` | 可选的样式表，最大 256 KiB |
+| `home.js` | 可选的浏览器 ES 模块，最大 1 MiB，导出 `mount(ctx)` |
+| `sources/` | 图片、字体、可从 `home.js` 相对导入的 JS 模块等资源 |
+
+三个 `home.*` 文件至少提供一个，使用 UTF-8 编码。主屏幕主题使用自己的入口，无需 `app.js`、`ui.js` 或 `ui.ux`，不提供服务端权限与 API 注册。
+
+在项目根目录打包示例：
+
+```sh
+(cd docs/interactive-home && zip -r ../../horizon-home.zip plugin.json home.html home.css home.js sources)
+zip -j folio-home.zip docs/home-theme-example/plugin.json docs/home-theme-example/home.css
+```
+
+在「用户设置 → 拓展程序」选好管理对象，导入 ZIP 并启用。发布到模块仓库时把条目放在 `index.json` 的 `plugins` 数组中，条目和包内的 `type` 都填 `home-theme`。
+
+- 默认仅账户本人能看到所选样式。管理员开启「对访客开放」后，其他登录用户及匿名访客也能看到。
+- 停用时暂时使用默认布局，重新启用后恢复选择。删除插件会清除该账户的选择。
+- 选择保存在用户设置的 `homepage.homeThemeId` 中。更新横幅时可以省略此字段，传空字符串可恢复默认布局。
+
+### 自定义主页结构与交互
+
+只要包含 `home.html` 或 `home.js`，主题就接管主页内容区。顶栏、页脚与编辑布局入口由框架提供。进入编辑模式时会卸载主题并显示原生编辑器，完成后使用最新卡片数据重新挂载。初始化报错、脚本缺少 `mount` 或未生成内容时会回退到原生主页。
+
+**仅安装可信主题。** 与普通插件的前端脚本一样，`home.js` 在访问者的浏览器里以本站权限运行。Shadow DOM 用来隔离样式，无法限制脚本访问外部 DOM 或以当前登录身份调用同源接口。站点的内容安全策略仍然生效。请先审查代码再向访客开放。
+
+框架先用 DOMPurify 清洗 `home.html` 并放入 Shadow DOM，再调用脚本。请将样式写入 `home.css`，将事件处理写入 `home.js`。HTML 里的脚本、事件属性和样式标签会被移除。用 `<img data-asset="sources/cover.svg" alt="">` 引用包内图片。自定义模式下，CSS 可以使用 `:host`、`::slotted(...)`、`@keyframes` 和站点的 `--md-*` 变量。
+
+`home.html` 示例：
+
+```html
+<h1></h1>
+<button type="button">切换排列</button>
+<section><slot name="cards"></slot></section>
+```
+
+`home.css` 示例：
+
+```css
+:host { display: block; padding: 24px }
+section { display: grid; gap: 16px }
+section.grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)) }
+::slotted(.card-shell) { min-width: 0 }
+```
+
+`home.js` 示例：
+
+```js
+export function mount({ root, profile, signal }) {
+  root.querySelector('h1').textContent = profile.display_name
+  root.querySelector('button').addEventListener('click', () => {
+    root.querySelector('section').classList.toggle('grid')
+  }, { signal })
+}
+```
+
+**脚本接口**　`mount(ctx)` 可以是异步函数，也可以返回一个清理函数。离开主页、切换账户或进入布局编辑时，框架会中止 `signal` 并调用清理函数。定时器和外部订阅请自行释放。异步操作完成后先检查 `signal.aborted`。
+
+| ctx 字段 | 含义 |
+|---|---|
+| `root`、`host` | 当前 ShadowRoot 及宿主元素。仅有 JS 时可以直接在 `root` 内创建整页 |
+| `owner`、`profile`、`homepage`、`site` | 主页所属用户名、公开资料、个人横幅设置、站点公开配置 |
+| `cards`、`posts` | 按顺序排列的可见卡片和主页已加载的该用户公开文章。均为数据副本 |
+| `asset('sources/文件名')` | 生成带账户与版本信息的包内资源 URL |
+| `navigate('/blog')` | 通过 Vue Router 进行站内导航 |
+| `signal` | 本次挂载的 AbortSignal，可用于 fetch 和事件监听 |
+
+**复用原生内容**　主题可完全自行绘制页面，也可按需插入以下原生插槽。脚本动态创建的插槽同样有效。每张卡片优先匹配正文插槽，其次是整卡插槽，最后是集合插槽。
+
+| 插槽名称 | 内容 |
+|---|---|
+| `banner` | 原生欢迎横幅 |
+| `cards` | 未被单独指定的可见卡片，保留默认外框 |
+| `card-<id>` | 指定的完整卡片 |
+| `body-<id>` | 仅嵌入卡片内容，可自行设计标题、外框与交互 |
+
+用 `ctx.cards` 中的实际 ID 设置 `slot.name = 'body-' + card.id`。完整示例见 [远山的 home.js](./interactive-home/home.js)。使用 `textContent` 渲染来自用户的数据，避免把未清洗的内容拼接进 HTML。
+
+### 纯 CSS 模式
+
+只提供 `home.css` 时保留原生主页结构。
+
+框架自动将样式限定在当前主页的 CSS `@scope` 中。直接使用 `:scope` 指向主页根节点，利用 CSS Grid 或 Flex 改变布局。建议在选择器前加 `:scope`，以覆盖组件的默认样式。支持普通样式规则和 `@media`、`@supports`、`@container` 等条件规则。请勿声明全局字体、动画、导入或其他全局规则。浏览器不支持原生 `@scope` 或样式表无法挂载时会保留默认布局。
+
+| 选择器 | 用途 |
+|---|---|
+| `:scope.home`、`:scope[data-editing]` | 主页根节点、编辑布局状态 |
+| `.banner`、`.banner-inner`、`.banner-copy`、`.banner-portrait` | 横幅、内部容器、文案、头像区 |
+| `.home-body`、`.section-bar`、`.card-grid` | 主页内容、标题栏、卡片网格 |
+| `.card-shell`、`.card-head`、`.head-icon`、`.card-title`、`.card-body` | 卡片外框、头部、图标、标题、内容 |
+| `[data-card-type="posts"]`、`[data-card-width="full"]` | 按卡片类型和宽度分别设置样式 |
+
+```css
+:scope .card-shell {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 16px;
+  box-shadow: none;
+}
+:scope [data-card-type="posts"] .card-head { color: var(--md-primary) }
+@media (min-width: 1100px) {
+  :scope .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+```
+
+卡片顺序、宽度和可见性仍由框架管理。请保留编辑按钮、拖拽反馈和移动端布局。插件小组件的外框可直接设置样式，Shadow DOM 内部样式可通过继承的 CSS 变量调整。

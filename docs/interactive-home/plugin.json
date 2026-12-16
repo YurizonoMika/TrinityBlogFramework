@@ -1,0 +1,8 @@
+{
+  "id": "horizon-home",
+  "type": "home-theme",
+  "name": "远山",
+  "version": "1.0.0",
+  "minSdkVersion": "1.8.0",
+  "description": "日出山景、自定义折叠卡片，可在双栏和单栏视图之间切换。"
+}

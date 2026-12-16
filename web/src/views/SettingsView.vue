@@ -7,6 +7,7 @@ import { useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import ImageCropper from '@/components/ImageCropper.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
+import BackupPanel from '@/components/BackupPanel.vue'
 import PluginView from '@/components/PluginView.vue'
 import StorageFilesDialog from '@/components/StorageFilesDialog.vue'
 import { api, uploadFile } from '@/lib/api'
@@ -29,7 +30,7 @@ import { notify } from '@/stores/toast'
 import { confirmDialog } from '@/stores/dialog'
 import { loadPlugins, plugins } from '@/lib/plugins'
 import { setTheme, setThemeScheme, loadTheme, theme as activeTheme } from '@/stores/theme'
-import type { InstalledPlugin, LinkItem, PluginApiEndpoint, ProfileTag, RuntimePlugin, Theme } from '@/lib/types'
+import type { InstalledPlugin, LinkItem, PluginApiEndpoint, PluginType, ProfileTag, RuntimePlugin, Theme } from '@/lib/types'
 
 const route = useRoute()
 function parseInitialTab(): { tab: string; pluginId: string; settingId: string } {
@@ -52,24 +53,9 @@ const tab = ref<string>(initialRoute.tab)
 const selectedPrefPluginId = ref<string>(initialRoute.pluginId)
 const selectedPrefSettingId = ref<string>(initialRoute.settingId)
 const saving = ref(false)
-const importing = ref(false)
-const importResult = ref<any>(null)
-const backupProgress = reactive<{ active: boolean; value: number | null }>({ active: false, value: null })
-
-function progressShow(value: number | null) {
-  backupProgress.active = true
-  backupProgress.value = value
-}
-function progressFinish() {
-  backupProgress.value = 1
-  setTimeout(() => {
-    backupProgress.active = false
-    backupProgress.value = null
-  }, 500)
-}
 const installedPlugins = ref<InstalledPlugin[]>([])
-const pluginTypeFilter = ref<'all' | 'plugin' | 'miniapp'>('all')
-const hasMiniapps = computed(() => installedPlugins.value.some((p) => p.type === 'miniapp'))
+const pluginTypeFilter = ref<'all' | PluginType>('all')
+const pluginCategories = { all: '全部', plugin: '插件', miniapp: '小程序', 'home-theme': '主屏幕主题' } as const
 const filteredInstalledPlugins = computed(() =>
   pluginTypeFilter.value === 'all'
     ? installedPlugins.value
@@ -87,12 +73,19 @@ function pluginQuery() {
   return pluginOwner.value ? `?username=${encodeURIComponent(pluginOwner.value)}` : ''
 }
 
+function manageHomeThemes() {
+  tab.value = 'plugins'
+  pluginTypeFilter.value = 'home-theme'
+  pluginOwner.value = ''
+  loadInstalledPlugins()
+}
+
 // ---- module repository ----
 interface RepositoryPlugin {
   id: string
   name: string
   version: string
-  type: 'plugin' | 'miniapp'
+  type: PluginType
   description: string
   author: string
   permissions: string[]
@@ -144,7 +137,7 @@ const repoInfo = ref<RepositoryInfo | null>(null)
 const repoPlugins = ref<RepositoryPlugin[]>([])
 const repoThemes = ref<RepositoryTheme[]>([])
 const repoLoaded = ref(false)
-const repoTypeFilter = ref<'all' | 'plugin' | 'miniapp' | 'theme'>('all')
+const repoTypeFilter = ref<'all' | PluginType | 'theme'>('all')
 const repoBusyId = ref('')
 const repoThemeBusyId = ref('')
 const filteredRepoPlugins = computed(() =>
@@ -232,7 +225,9 @@ async function installRepositoryPlugin(p: RepositoryPlugin) {
   const permissions = permissionText(p.permissions)
   const ok = await confirmDialog({
     title: `${action}模块`,
-    message: `确定${action}「${p.name}」v${p.version} 吗？申请权限：${permissions}。`,
+    message: p.type === 'home-theme'
+      ? `确定${action}主屏幕主题「${p.name}」v${p.version} 吗？主题可能包含在访问者浏览器中运行的 JavaScript，请仅安装可信来源的主题。`
+      : `确定${action}「${p.name}」v${p.version} 吗？申请权限：${permissions}。`,
     confirmText: action,
     danger: false,
   })
@@ -256,6 +251,8 @@ async function installRepositoryPlugin(p: RepositoryPlugin) {
 // pre-install confirmation dialog
 interface ImportPreview {
   file: File
+  hasHomeScript?: boolean
+  type: PluginType
   id: string
   name: string
   version: string
@@ -328,6 +325,12 @@ function closeManage() {
 
 const profile = reactive({ display_name: '', email: '', avatar: '', bio: '' })
 const homeBanner = reactive({ banner: '', subtitle: '', description: '' })
+const homeThemeChoice = ref('')
+// The admin's management target can be a different account from this profile.
+const homeThemes = computed(() =>
+  plugins.list.filter((p) => p.type === 'home-theme' && p.owner === auth.user?.username)
+)
+const selectedHomeTheme = computed(() => homeThemes.value.find((p) => p.id === homeThemeChoice.value))
 const links = ref<LinkItem[]>([])
 const profileTags = ref<ProfileTag[]>([])
 const categories = ref<string[]>([])
@@ -480,6 +483,7 @@ async function load() {
   profile.email = p.email || ''
   profile.avatar = p.avatar || ''
   profile.bio = p.bio || ''
+  homeThemeChoice.value = data.homepage?.homeThemeId || ''
   Object.assign(homeBanner, {
     banner: data.homepage?.banner || '',
     subtitle: data.homepage?.subtitle || '',
@@ -1080,11 +1084,12 @@ async function saveProfile() {
     await api('/settings/links', { method: 'PUT', body: { links: links.value } })
     await api('/settings/tags', { method: 'PUT', body: { tags: profileTags.value } })
     await saveHomepage({
+      homeThemeId: homeThemeChoice.value && !selectedHomeTheme.value ? undefined : homeThemeChoice.value,
       banner: homeBanner.banner,
       subtitle: homeBanner.subtitle,
       description: homeBanner.description,
     })
-    await loadPublicSite()
+    await loadPublicSite(auth.user?.username || '')
     if (auth.user) setUser({ ...auth.user, ...profile })
     notify('个人资料已保存', 'success')
   } catch (e: any) {
@@ -1308,99 +1313,19 @@ async function saveAccount() {
   }
 }
 
-function exportBackup() {
-  return new Promise<void>((resolve) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open('GET', '/api/backup/export')
-    xhr.responseType = 'blob'
-    progressShow(0)
-    xhr.onprogress = (e) => {
-      if (e.lengthComputable) progressShow(e.loaded / e.total)
-    }
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        const url = URL.createObjectURL(xhr.response)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `trinity-backup-${new Date().toISOString().slice(0, 10)}.zip`
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        URL.revokeObjectURL(url)
-        notify('已开始下载备份文件', 'success')
-      } else {
-        notify(`导出失败 (${xhr.status})`, 'error')
-      }
-      progressFinish()
-      resolve()
-    }
-    xhr.onerror = () => {
-      notify('导出失败', 'error')
-      backupProgress.active = false
-      resolve()
-    }
-    xhr.send()
-  })
-}
-
-async function onImportFile(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  if (
-    !(await confirmDialog({
-      title: '导入数据',
-      message: '导入将覆盖当前站点的全部数据（设置、账户、帖子、动态与上传文件），且不可撤销。确定继续吗？',
-      confirmText: '导入',
-      danger: true,
-    }))
-  ) {
-    return
-  }
-
-  importing.value = true
-  importResult.value = null
-  progressShow(0)
-
-  const form = new FormData()
-  form.append('file', file)
-
-  await new Promise<void>((resolve) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', '/api/backup/import')
-    xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest')
-    // upload progress (determinate), then server processing (indeterminate)
-    xhr.upload.onprogress = (ev) => {
-      if (ev.lengthComputable) progressShow(ev.loaded / ev.total)
-    }
-    xhr.upload.onload = () => progressShow(null)
-    xhr.onload = async () => {
-      let data: any = null
-      try {
-        data = JSON.parse(xhr.responseText)
-      } catch {
-        data = null
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && data?.ok) {
-        importResult.value = data.counts
-        await loadPublicSite()
-        notify('数据导入成功', 'success')
-      } else {
-        notify(data?.error || `导入失败 (${xhr.status})`, 'error')
-      }
-      progressFinish()
-      importing.value = false
-      resolve()
-    }
-    xhr.onerror = () => {
-      notify('导入失败', 'error')
-      backupProgress.active = false
-      importing.value = false
-      resolve()
-    }
-    xhr.send(form)
-  })
+async function onBackupRestored() {
+  await Promise.all([
+    load(),
+    loadPublicSite(),
+    loadThemes(),
+    loadTheme(auth.user?.username || ''),
+    loadPlugins(),
+    loadInstalledPlugins(),
+    loadNotificationSettings(),
+    loadPluginUsers(),
+    loadRepositorySetting(),
+    loadNintendoStatus(),
+  ])
 }
 
 async function loadInstalledPlugins() {
@@ -1705,6 +1630,7 @@ async function removePlugin(p: InstalledPlugin) {
   try {
     await api(`/plugins/${p.id}${pluginQuery()}`, { method: 'DELETE' })
     installedPlugins.value = installedPlugins.value.filter((x) => x.id !== p.id)
+    if (p.owner === auth.user?.username && homeThemeChoice.value === p.id) homeThemeChoice.value = ''
     if (manageId.value === p.id) manageId.value = null
     await loadPlugins()
     notify('插件已删除', 'success')
@@ -1793,6 +1719,34 @@ const PERMISSION_LABELS: Record<string, string> = {
             <textarea v-model="profile.bio" class="field-input" placeholder=" " style="min-height: 100px" />
             <span class="field-label">个人简介</span>
           </label>
+
+          <div class="sub-head">
+            <span class="mini-label">主屏幕主题</span>
+            <button v-if="isAdminUser" class="btn btn-outlined btn-sm" @click="manageHomeThemes">
+              <AppIcon name="extension" :size="15" />管理主题插件
+            </button>
+          </div>
+          <label class="field filled">
+            <select v-model="homeThemeChoice" class="field-input" aria-label="主屏幕主题">
+              <option value="">默认布局</option>
+              <option v-if="homeThemeChoice && !selectedHomeTheme" :value="homeThemeChoice" disabled>
+                {{ homeThemeChoice }}（暂不可用，使用默认布局）
+              </option>
+              <option v-for="p in homeThemes" :key="p.id" :value="p.id">
+                {{ p.name }} · {{ p.visitor ? '对访客开放' : '仅自己可见' }}
+              </option>
+            </select>
+            <span class="field-label">主页样式</span>
+          </label>
+          <p class="md-muted tiny">
+            <template v-if="selectedHomeTheme?.description">{{ selectedHomeTheme.description }}<br /></template>
+            保存后应用到你的主页，不影响博客和动态。
+            <template v-if="selectedHomeTheme?.hasHomeScript">此主题包含 JavaScript 交互。</template>
+            <template v-if="selectedHomeTheme && !selectedHomeTheme.visitor">访客仍会看到默认布局。</template>
+            <template v-if="!homeThemes.length">
+              {{ isAdminUser ? '在「拓展程序」导入并启用主屏幕主题后即可选择。' : '请联系管理员为你的账户启用主屏幕主题。' }}
+            </template>
+          </p>
 
           <div class="sub-head">
             <span class="mini-label">主页横幅</span>
@@ -2390,10 +2344,9 @@ const PERMISSION_LABELS: Record<string, string> = {
             还没有安装任何插件。
           </div>
 
-          <div v-if="hasMiniapps" class="segmented" style="margin-top: 14px">
-            <button :class="{ active: pluginTypeFilter === 'all' }" @click="pluginTypeFilter = 'all'">全部</button>
-            <button :class="{ active: pluginTypeFilter === 'plugin' }" @click="pluginTypeFilter = 'plugin'">插件</button>
-            <button :class="{ active: pluginTypeFilter === 'miniapp' }" @click="pluginTypeFilter = 'miniapp'">小程序</button>
+          <div class="segmented repo-filter">
+            <button v-for="(label, kind) in pluginCategories" :key="kind"
+              :class="{ active: pluginTypeFilter === kind }" @click="pluginTypeFilter = kind">{{ label }}</button>
           </div>
           <div v-if="installedPlugins.length && !filteredInstalledPlugins.length" class="md-muted tiny" style="margin-top: 12px">
             该分类下暂无条目。
@@ -2404,7 +2357,8 @@ const PERMISSION_LABELS: Record<string, string> = {
               <div class="plugin-name">
                 {{ p.name }}
                 <span class="md-muted">v{{ p.version }}</span>
-                <span v-if="p.type === 'miniapp'" class="badge">小程序</span>
+                <span v-if="p.type && p.type !== 'plugin'" class="badge">{{ pluginCategories[p.type] }}</span>
+                <span v-if="p.hasHomeScript" class="badge">JavaScript</span>
                 <span v-if="p.error" class="badge hidden-badge">加载失败</span>
                 <span v-else-if="p.enabled" class="badge success">已启用</span>
                 <span v-if="p.enabled && p.visitor" class="badge">对访客开放</span>
@@ -2444,7 +2398,7 @@ const PERMISSION_LABELS: Record<string, string> = {
               <div class="plugin-preview">
                 <div class="preview-row">
                   <span class="preview-key">插件名称</span>
-                  <span class="preview-val">{{ importPreview.name }}</span>
+                  <span class="preview-val">{{ importPreview.name }} · {{ pluginCategories[importPreview.type] }}</span>
                 </div>
                 <div class="preview-row">
                   <span class="preview-key">插件 ID</span>
@@ -2497,7 +2451,11 @@ const PERMISSION_LABELS: Record<string, string> = {
                     {{ PERMISSION_LABELS[perm] || perm }}
                   </span>
                 </div>
-                <p class="md-muted tiny" style="margin-top: 8px">
+                <p v-if="importPreview.type === 'home-theme'" class="md-muted tiny" style="margin-top: 8px">
+                  <strong v-if="importPreview.hasHomeScript">此主题包含 JavaScript，会在访问者的浏览器中以本站权限运行。请仅安装可信来源的主题。<br /></strong>
+                  安装并启用后，在「个人资料 → 主屏幕主题」中选择。打开「对访客开放」后，访客也能看到该样式。
+                </p>
+                <p v-else class="md-muted tiny" style="margin-top: 8px">
                   安装后可在下方启用；启用与「对访客开放」代表执行插件代码，仅管理员可操作。
                 </p>
               </div>
@@ -2559,6 +2517,10 @@ const PERMISSION_LABELS: Record<string, string> = {
                 {{ managedPlugin.description }}
               </p>
               <p v-if="managedPlugin.error" class="plugin-error">{{ managedPlugin.error }}</p>
+              <p v-if="managedPlugin.type === 'home-theme'" class="md-muted tiny">
+                <strong v-if="managedPlugin.hasHomeScript">主题脚本会以本站权限运行，请确认来源可信。<br /></strong>
+                启用后，账户本人可在「个人资料 → 主屏幕主题」选择该样式。对访客开放后，其他人访问该主页时也能看到。
+              </p>
 
               <div class="plugin-toggles">
                 <label class="switch" :title="isAdminUser ? '' : '仅管理员可启用插件'">
@@ -2667,7 +2629,7 @@ const PERMISSION_LABELS: Record<string, string> = {
         <section v-show="tab === 'plugin-market'" class="card">
           <h2 class="panel-title">插件市场</h2>
           <p class="md-muted panel-hint">
-            从远程模块仓库获取插件、小程序与主题。插件和小程序安装到所选用户，主题为全站安装。安装前会校验仓库索引、SHA-256、模块 ID 与 SDK 版本。
+            插件、小程序和主屏幕主题安装到所选用户，普通主题为全站安装。安装前会校验仓库索引、SHA-256、模块 ID 与 SDK 版本。
           </p>
 
           <label class="field filled" style="margin-bottom: 16px">
@@ -2726,15 +2688,8 @@ const PERMISSION_LABELS: Record<string, string> = {
 
             <template v-if="repoLoaded">
               <div class="segmented repo-filter">
-                <button :class="{ active: repoTypeFilter === 'all' }" @click="repoTypeFilter = 'all'">全部</button>
-                <button :class="{ active: repoTypeFilter === 'plugin' }" @click="repoTypeFilter = 'plugin'">插件</button>
-                <button
-                  v-if="repoPlugins.some((p) => p.type === 'miniapp')"
-                  :class="{ active: repoTypeFilter === 'miniapp' }"
-                  @click="repoTypeFilter = 'miniapp'"
-                >
-                  小程序
-                </button>
+                <button v-for="(label, kind) in pluginCategories" :key="kind"
+                  :class="{ active: repoTypeFilter === kind }" @click="repoTypeFilter = kind">{{ label }}</button>
                 <button
                   v-if="repoThemes.length"
                   :class="{ active: repoTypeFilter === 'theme' }"
@@ -2751,7 +2706,7 @@ const PERMISSION_LABELS: Record<string, string> = {
                     <div class="plugin-name">
                       {{ p.name }}
                       <span class="md-muted">v{{ p.version }}</span>
-                      <span v-if="p.type === 'miniapp'" class="badge">小程序</span>
+                      <span v-if="p.type !== 'plugin'" class="badge">{{ pluginCategories[p.type] }}</span>
                       <span v-if="p.updateAvailable" class="badge">可更新</span>
                       <span v-else-if="p.installed" class="badge success">已安装</span>
                       <span v-if="!p.sdkOk" class="badge hidden-badge">需要 SDK {{ p.minSdkVersion }}</span>
@@ -3297,49 +3252,7 @@ const PERMISSION_LABELS: Record<string, string> = {
 
         <!-- backup -->
         <section v-show="tab === 'backup'" class="card">
-          <h2 class="panel-title">备份与迁移</h2>
-          <p class="md-muted panel-hint">
-            将整个站点的数据导出为一个 ZIP 文件
-          </p>
-
-          <div
-            class="backup-progress"
-            :class="{ show: backupProgress.active, indeterminate: backupProgress.value === null }"
-          >
-            <div
-              class="backup-progress-fill"
-              :style="{ width: backupProgress.value !== null ? `${Math.max(4, Math.round(backupProgress.value * 100))}%` : '' }"
-            />
-          </div>
-
-          <div class="backup-block">
-            <h3><AppIcon name="save" :size="18" />导出数据</h3>
-            <p class="md-muted tiny">
-              包含：站点设置、用户账户（含密码哈希）、帖子、动态、首页卡片，以及全部上传文件。
-            </p>
-            <button class="btn btn-filled" :disabled="backupProgress.active" @click="exportBackup">
-              <AppIcon name="upload" :size="17" />导出为 ZIP
-            </button>
-          </div>
-
-          <div class="divider" />
-
-          <div class="backup-block">
-            <h3><AppIcon name="history" :size="18" />导入数据</h3>
-            <p class="md-muted tiny danger-text">
-              导入会<strong>覆盖</strong>当前站点的全部数据（设置、账户、帖子、动态与上传文件），且不可撤销。请先导出备份。
-            </p>
-            <label class="btn btn-danger">
-              <span v-if="importing" class="spinner" style="width: 15px; height: 15px" />
-              <AppIcon v-else name="upload" :size="17" />
-              {{ importing ? '导入中…' : '选择备份文件导入' }}
-              <input type="file" accept=".zip,application/zip" hidden @change="onImportFile" />
-            </label>
-            <div v-if="importResult" class="import-result">
-              已导入 · 用户 {{ importResult.users }} · 帖子 {{ importResult.posts }} · 动态
-              {{ importResult.moments }} · 卡片 {{ importResult.cards }} · 文件 {{ importResult.files }}
-            </div>
-          </div>
+          <BackupPanel @restored="onBackupRestored" />
         </section>
       </div>
     </div>
@@ -3520,12 +3433,6 @@ const PERMISSION_LABELS: Record<string, string> = {
   padding-top: 20px;
   border-top: 1px solid var(--md-outline-variant);
 }
-.backup-block {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
 .backup-progress {
   height: 4px;
   border-radius: var(--md-shape-full);
@@ -3552,28 +3459,6 @@ const PERMISSION_LABELS: Record<string, string> = {
 @keyframes backup-indet {
   0% { transform: translateX(-120%); }
   100% { transform: translateX(320%); }
-}
-.backup-block h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1rem;
-  font-weight: 700;
-}
-.backup-block .tiny {
-  font-size: 0.8rem;
-  max-width: 60ch;
-}
-.danger-text strong {
-  color: var(--md-error);
-}
-.import-result {
-  margin-top: 6px;
-  padding: 10px 14px;
-  border-radius: var(--md-shape-md);
-  background: var(--md-success-container);
-  color: var(--md-on-success-container);
-  font-size: 0.82rem;
 }
 .plugin-repository {
   margin: 12px 0 16px;
@@ -3617,6 +3502,8 @@ const PERMISSION_LABELS: Record<string, string> = {
   font-size: 0.8rem;
 }
 .repo-filter {
+  flex-wrap: wrap;
+  max-width: 100%;
   margin: 12px 0 10px;
 }
 .repo-row {

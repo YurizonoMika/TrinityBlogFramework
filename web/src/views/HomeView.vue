@@ -2,19 +2,16 @@
 <!-- Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika) -->
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import WelcomeBanner from '@/components/WelcomeBanner.vue'
 import CardShell from '@/components/CardShell.vue'
-import ProfileCard from '@/components/ProfileCard.vue'
-import ActivityCard from '@/components/ActivityCard.vue'
-import LatestPostsCard from '@/components/LatestPostsCard.vue'
-import MarkdownCard from '@/components/MarkdownCard.vue'
-import LinksCard from '@/components/LinksCard.vue'
-import PluginView from '@/components/PluginView.vue'
+import HomeCardContent from '@/components/HomeCardContent.vue'
+import HomeThemeLayout from '@/components/HomeThemeLayout.vue'
 import { api } from '@/lib/api'
+import { mountHomeTheme, type HomeTheme } from '@/lib/homeTheme'
 import { useDragSort } from '@/lib/useDragSort'
 import { auth, isAdmin } from '@/stores/auth'
 import { setPageTitle, site } from '@/stores/site'
@@ -27,7 +24,7 @@ import type {
   LinkItem,
   Post,
   PublicProfile,
-  RuntimePlugin,
+  SiteSettings,
 } from '@/lib/types'
 
 const route = useRoute()
@@ -37,6 +34,15 @@ const posts = ref<Post[]>([])
 const loading = ref(true)
 const targetProfile = ref<PublicProfile | null>(null)
 const targetHomepage = ref<HomepageSettings | null>(null)
+const homeThemeId = ref('')
+const customTheme = ref<HomeTheme | null>(null)
+const homeSite = ref<SiteSettings>({})
+
+function themeFailed() {
+  customTheme.value = null
+  homeThemeId.value = ''
+  if (canEdit.value) notify('主屏幕主题加载失败，已恢复默认布局', 'error')
+}
 const targetId = ref<number | null>(null)
 const canEdit = computed(() =>
   Boolean(auth.user && (isAdmin() || auth.user.username === routeUsername.value))
@@ -51,23 +57,6 @@ function cardsQuery(forMutation = false) {
     return ''
   }
   return routeUsername.value ? `?username=${encodeURIComponent(routeUsername.value)}` : ''
-}
-
-function loadProfile() {
-  const qs = routeUsername.value ? `?username=${encodeURIComponent(routeUsername.value)}` : ''
-  return api<{ profile: PublicProfile | null; homepage: HomepageSettings | null }>(
-    `/settings/public${qs}`,
-    { auth: false }
-  )
-    .then((d) => {
-      targetProfile.value = d.profile
-      targetHomepage.value = d.homepage
-      targetId.value = d.profile?.id ?? null
-    })
-    .catch(() => {
-      targetProfile.value = routeUsername.value ? null : site.profile
-      targetHomepage.value = null
-    })
 }
 
 const editMode = ref(false)
@@ -113,17 +102,6 @@ const CARD_TYPES = computed<{ type: string; label: string; desc: string; icon: s
   return types
 })
 
-function pluginWidgetFor(card: Card): { plugin: RuntimePlugin; widgetId: string } | null {
-  if (!card.type.startsWith('plugin:')) return null
-  const [, pluginId, widgetId] = card.type.split(':')
-  const plugin = findPlugin(pluginId)
-  return plugin ? { plugin, widgetId } : null
-}
-
-function pluginFor(card: Card): RuntimePlugin | undefined {
-  return card.config?.pluginId ? findPlugin(card.config.pluginId) : undefined
-}
-
 const pluginSources = computed(() => {
   const id = draft.value?.config?.pluginId
   return id ? findPlugin(id)?.cardSources.map((s) => s.id) || [] : []
@@ -150,43 +128,53 @@ const { dragId, overId, dragstart, dragover, drop, reset } = useDragSort(
   }
 )
 
-async function loadCards() {
-  try {
-    const res = await api<{ cards: Card[] }>(`/cards${cardsQuery()}`, { auth: false })
-    cards.value = res.cards
-  } catch {
-    notify('卡片加载失败', 'error')
-  }
-}
-
-async function loadPosts() {
-  try {
-    const target = routeUsername.value ? `&username=${encodeURIComponent(routeUsername.value)}` : ''
-    const all = canEdit.value ? '&all=1' : ''
-    const res = await api<{ posts: Post[] }>(`/posts?limit=6${all}${target}`, { auth: false })
-    posts.value = res.posts
-  } catch {
-    /* ignore */
-  }
-}
-
-async function loadAll() {
-  await Promise.all([loadProfile(), loadCards(), loadPosts()])
-  const name = targetProfile.value?.display_name?.trim() || (targetProfile.value?.username ? `@${targetProfile.value.username}` : '')
-  setPageTitle(name)
-}
-
-onMounted(async () => {
-  await loadAll()
-  loading.value = false
-})
-
-watch(routeUsername, async () => {
+watch([routeUsername, () => auth.user?.id], async ([username, viewerId], _, onCleanup) => {
+  let stale = false
+  let unmount: (() => void) | undefined
+  onCleanup(() => {
+    stale = true
+    unmount?.()
+  })
+  homeThemeId.value = ''
+  customTheme.value = null
+  targetProfile.value = null
+  targetHomepage.value = null
+  targetId.value = null
   loading.value = true
   editMode.value = false
-  await loadAll()
+  const target = username ? `&username=${encodeURIComponent(username)}` : ''
+  const all = canEdit.value ? '&all=1' : ''
+  const [profile, grid, latest] = await Promise.allSettled([
+    api<{ site: SiteSettings; profile: PublicProfile | null; homepage: HomepageSettings; homeTheme?: HomeTheme | null }>(
+      `/settings/public?includeHomeTheme=1${target}`
+    ),
+    api<{ cards: Card[] }>(`/cards${cardsQuery()}`),
+    api<{ posts: Post[] }>(`/posts?limit=6${all}${target}`),
+  ])
+  if (stale) return
+  if (profile.status === 'fulfilled') {
+    const data = profile.value
+    targetProfile.value = data.profile
+    targetHomepage.value = data.homepage
+    targetId.value = data.profile?.id ?? null
+    const theme = data.homeTheme
+    if (theme && (theme.visitor || viewerId === targetId.value)) {
+      if (theme.html || theme.hasScript) {
+        homeSite.value = data.site
+        customTheme.value = theme
+      } else {
+        unmount = mountHomeTheme(theme)
+      }
+      if (customTheme.value || unmount) homeThemeId.value = theme.id
+    }
+  } else if (!username) targetProfile.value = site.profile
+  cards.value = grid.status === 'fulfilled' ? grid.value.cards : []
+  if (grid.status === 'rejected') notify('卡片加载失败', 'error')
+  posts.value = latest.status === 'fulfilled' ? latest.value.posts : []
+  const name = targetProfile.value?.display_name?.trim() || (targetProfile.value?.username ? `@${targetProfile.value.username}` : '')
+  setPageTitle(name)
   loading.value = false
-})
+}, { immediate: true })
 
 function openEdit(card: Card) {
   const d: Card = JSON.parse(JSON.stringify(card))
@@ -288,97 +276,82 @@ function toggleProvider(p: string) {
 </script>
 
 <template>
-  <div class="home">
-    <WelcomeBanner :profile="targetProfile" :homepage="targetHomepage" :username="routeUsername" />
+  <div class="home" :data-home-theme="homeThemeId || undefined" :data-editing="editMode || undefined">
+    <template v-if="customTheme && targetProfile && targetHomepage && !editMode">
+      <HomeThemeLayout
+        :key="customTheme.assetBase"
+        :theme="customTheme"
+        :profile="targetProfile"
+        :homepage="targetHomepage"
+        :site="homeSite"
+        :username="routeUsername"
+        :cards="cards.filter(c => c.visible)"
+        :posts="posts.filter(p => p.status === 'published' && p.author_id === targetId)"
+        @failed="themeFailed"
+      />
+      <div v-if="canEdit" class="md-container layout-tools theme-edit">
+        <button class="btn btn-outlined btn-sm" @click="editMode = true">
+          <AppIcon name="drag" :size="16" />编辑布局
+        </button>
+      </div>
+    </template>
+    <template v-else>
+      <WelcomeBanner :profile="targetProfile" :homepage="targetHomepage" :username="routeUsername" />
 
-    <div class="md-container home-body">
-      <div class="section-bar">
-        <div>
-          <span class="md-label">HOME</span>
-          <h2 class="md-headline">个人概览</h2>
+      <div class="md-container home-body">
+        <div class="section-bar">
+          <div>
+            <span class="md-label">HOME</span>
+            <h2 class="md-headline">个人概览</h2>
+          </div>
+          <div v-if="canEdit" class="layout-tools">
+            <button
+              class="btn btn-sm"
+              :class="editMode ? 'btn-filled' : 'btn-outlined'"
+              @click="editMode = !editMode"
+            >
+              <AppIcon :name="editMode ? 'check' : 'drag'" :size="16" />
+              {{ editMode ? '完成布局' : '编辑布局' }}
+            </button>
+            <button v-if="editMode" class="btn btn-tonal btn-sm" @click="addDialog = true">
+              <AppIcon name="add" :size="16" />添加卡片
+            </button>
+          </div>
         </div>
-        <div v-if="canEdit" class="layout-tools">
-          <button
-            class="btn btn-sm"
-            :class="editMode ? 'btn-filled' : 'btn-outlined'"
-            @click="editMode = !editMode"
+
+        <div v-if="loading" class="card-grid">
+          <div v-for="i in 3" :key="i" class="skeleton-card skeleton" />
+        </div>
+
+        <div v-else class="card-grid">
+          <CardShell
+            v-for="card in visibleCards"
+            :key="card.id"
+            :card="card"
+            :editable="editMode"
+            :dragging="dragId === card.id"
+            :over="overId === card.id"
+            @dragstart="dragstart(card.id, $event)"
+            @dragover="dragover(card.id, $event)"
+            @drop="drop(card.id, $event)"
+            @dragend="reset"
+            @edit="openEdit(card)"
+            @remove="confirmCard = card"
+            @toggle="toggleVisible(card)"
           >
-            <AppIcon :name="editMode ? 'check' : 'drag'" :size="16" />
-            {{ editMode ? '完成布局' : '编辑布局' }}
-          </button>
-          <button v-if="editMode" class="btn btn-tonal btn-sm" @click="addDialog = true">
+            <HomeCardContent :card="card" :profile="targetProfile" :username="routeUsername" :posts="posts" />
+          </CardShell>
+        </div>
+
+        <div v-if="!loading && !visibleCards.length" class="empty-state">
+          <AppIcon name="widgets" :size="32" />
+          <p>首页还没有任何卡片</p>
+          <button v-if="canEdit" class="btn btn-tonal btn-sm" @click="editMode = true; addDialog = true">
             <AppIcon name="add" :size="16" />添加卡片
           </button>
         </div>
       </div>
-
-      <div v-if="loading" class="card-grid">
-        <div v-for="i in 3" :key="i" class="skeleton-card skeleton" />
-      </div>
-
-      <div v-else class="card-grid">
-        <CardShell
-          v-for="card in visibleCards"
-          :key="card.id"
-          :card="card"
-          :editable="editMode"
-          :dragging="dragId === card.id"
-          :over="overId === card.id"
-          @dragstart="dragstart(card.id, $event)"
-          @dragover="dragover(card.id, $event)"
-          @drop="drop(card.id, $event)"
-          @dragend="reset"
-          @edit="openEdit(card)"
-          @remove="confirmCard = card"
-          @toggle="toggleVisible(card)"
-        >
-          <ProfileCard v-if="card.type === 'profile'" :profile="targetProfile" />
-          <ActivityCard v-else-if="card.type === 'activity'" :card="card" :username="routeUsername" />
-          <LatestPostsCard
-            v-else-if="card.type === 'posts'"
-            :posts="posts"
-            :limit="card.config.limit || 3"
-          />
-          <MarkdownCard v-else-if="card.type === 'markdown'" :body="card.config.body" />
-          <LinksCard v-else-if="card.type === 'links'" :links="card.config.links" />
-          <PluginView
-            v-else-if="pluginWidgetFor(card)"
-            :plugin="(pluginWidgetFor(card) as any).plugin"
-            :id="(pluginWidgetFor(card) as any).widgetId"
-            kind="widget"
-            mount="visible"
-            :title="card.title"
-          />
-          <p v-else-if="card.type.startsWith('plugin:')" class="md-muted">插件未启用，无法显示该小组件</p>
-          <PluginView
-            v-else-if="card.type === 'plugin' && pluginFor(card)"
-            :plugin="pluginFor(card) as RuntimePlugin"
-            :source="card.config.source"
-            kind="widget"
-            mount="visible"
-            :title="card.title"
-          />
-          <p v-else-if="card.type === 'plugin'" class="md-muted">未选择插件数据源（点编辑选择）</p>
-          <PluginView
-            v-else-if="card.type === 'plugin-widget' && pluginFor(card)"
-            :plugin="pluginFor(card) as RuntimePlugin"
-            kind="widget"
-            mount="visible"
-            :title="card.title"
-          />
-          <p v-else-if="card.type === 'plugin-widget'" class="md-muted">未选择插件小组件（点编辑选择）</p>
-          <p v-else class="md-muted">未知卡片类型：{{ card.type }}</p>
-        </CardShell>
-      </div>
-
-      <div v-if="!loading && !visibleCards.length" class="empty-state">
-        <AppIcon name="widgets" :size="32" />
-        <p>首页还没有任何卡片</p>
-        <button v-if="canEdit" class="btn btn-tonal btn-sm" @click="editMode = true; addDialog = true">
-          <AppIcon name="add" :size="16" />添加卡片
-        </button>
-      </div>
-    </div>
+    </template>
 
     <!-- edit card -->
     <BaseDialog :open="editDialog" title="编辑卡片" @close="editDialog = false">
@@ -554,6 +527,10 @@ function toggleProvider(p: string) {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+.theme-edit {
+  justify-content: flex-end;
+  padding-block: 16px;
 }
 .card-grid {
   display: grid;

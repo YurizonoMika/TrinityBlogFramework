@@ -17,15 +17,18 @@ export const plugins = reactive<PluginState>({
   owner: '',
 })
 
+let loadVersion = 0
 export async function loadPlugins(owner = '') {
+  const version = ++loadVersion
   plugins.owner = owner
   try {
     const qs = owner ? `?username=${encodeURIComponent(owner)}` : ''
     const res = await api<{ plugins: RuntimePlugin[] }>(`/plugins/runtime${qs}`)
+    if (version !== loadVersion) return
     plugins.list = res.plugins
     plugins.loaded = true
   } catch {
-    plugins.list = []
+    if (version === loadVersion) plugins.list = []
   }
 }
 

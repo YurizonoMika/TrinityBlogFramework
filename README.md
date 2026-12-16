@@ -17,6 +17,7 @@
 - **账户系统**：首次访问创建管理员；`/teaparty` 登录入口
 - **备份迁移**：整站数据导出 / 导入为 ZIP（含设置、账户、帖子、动态、卡片、上传文件、已安装插件）
 - **插件系统**：ZIP 导入，启用 / 禁用、访客可见性、权限管理
+- **[主屏幕主题](./docs/plugin-guide.md#home-theme)**：用 `type: "home-theme"` 插件定制 HTML、CSS、JavaScript 交互及卡片外框，或仅覆盖原生主页样式，在「用户设置 → 个人资料」选择并保存。
 - **小程序**：`type: "miniapp"` 的插件可在帖子中内嵌卡片 / 全屏启动，附「小程序」中心页（SDK 1.5.0，见[插件指南](./docs/plugin-guide.md#小程序type-miniapp)）
 
 ## 🧱 技术栈
@@ -152,7 +153,7 @@ https://cdn.jsdelivr.net/gh/YurizonoMika/TrinityPlugins@latest
 ```
 my-plugin/
 ├── plugin.json   # 必需：插件信息
-├── app.js        # 必需：服务端主代码（在沙箱中运行）
+├── app.js        # 普通插件与小程序必需，主屏幕主题使用 home.html / home.css / home.js
 ├── ui.ux         # 可选：前端 UI 模板（渲染在 shadow DOM）
 ├── ui.js         # 可选：前端逻辑（ES 模块，导出 mount(ctx)）
 └── sources/      # 可选：静态资源

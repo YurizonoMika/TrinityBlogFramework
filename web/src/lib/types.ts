@@ -85,7 +85,7 @@ export interface PluginApiEndpoint {
 }
 
 /** A plugin with `type: "miniapp"` is a launchable mini program. */
-export type PluginType = 'plugin' | 'miniapp'
+export type PluginType = 'plugin' | 'miniapp' | 'home-theme'
 export interface MiniappMeta {
   /** Material icon name, or a bundled asset path (contains '/' or '.') */
   icon: string
@@ -101,6 +101,8 @@ export interface MiniappMeta {
 
 export interface RuntimePlugin {
   id: string
+  visitor?: boolean
+  description?: string
   owner?: string
   name: string
   version: string
@@ -109,6 +111,7 @@ export interface RuntimePlugin {
   hasJs: boolean
   assetBase: string
   type?: PluginType
+  hasHomeScript?: boolean
   miniapp?: MiniappMeta | null
   capabilities: Record<string, boolean>
   pages: PluginPage[]
@@ -146,6 +149,7 @@ export interface InstalledPlugin {
   description: string
   author: string
   type?: PluginType
+  hasHomeScript?: boolean
   miniapp?: MiniappMeta | null
   capabilities: Record<string, boolean>
   requestedPermissions: string[]
@@ -225,6 +229,7 @@ export interface Theme {
 }
 
 export interface HomepageSettings {
+  homeThemeId?: string
   banner?: string
   subtitle?: string
   description?: string

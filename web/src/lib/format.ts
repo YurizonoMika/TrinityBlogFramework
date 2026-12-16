@@ -31,3 +31,16 @@ export function readingTime(markdown: string): number {
   const chars = markdown.replace(/\s+/g, '').length
   return Math.max(1, Math.round(chars / 400))
 }
+
+export function formatBytes(bytes: number): string {
+  const n = Number(bytes)
+  if (!Number.isFinite(n) || n <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let val = n
+  let idx = 0
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024
+    idx++
+  }
+  return idx === 0 ? `${Math.round(val)} B` : `${val.toFixed(val >= 100 ? 0 : val >= 10 ? 1 : 2)} ${units[idx]}`
+}

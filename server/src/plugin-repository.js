@@ -7,6 +7,7 @@ import {
   assertPublicHttpUrl,
   importPlugin,
   inspectPlugin,
+  pluginType,
   sdkSatisfies,
   SDK_VERSION,
 } from './plugins.js'
@@ -258,7 +259,7 @@ function parsePluginIndex(buffer, indexUrl, sourceUrl) {
     const sha256 = stringField(item.sha256, 64).toLowerCase()
     if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error(`模块 ${id} 的 sha256 无效`)
 
-    const type = item.type === 'miniapp' ? 'miniapp' : 'plugin'
+    const type = pluginType(item)
     plugins.push({
       id,
       name: stringField(item.name, 120).trim() || id,
@@ -429,6 +430,9 @@ export async function installPluginFromRepository(userId, input, id) {
   }
 
   const inspected = inspectPlugin(buffer, userId)
+  if ((entry.type === 'home-theme') !== (inspected.type === 'home-theme')) {
+    throw new Error('主屏幕主题的仓库分类与插件包不一致')
+  }
   if (inspected.id !== wanted) {
     throw new Error(`模块 id 不一致：索引为 ${wanted}，压缩包为 ${inspected.id}`)
   }

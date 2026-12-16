@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+:scope.home {
+  --folio-line: 1px solid var(--md-outline-variant);
+  --folio-serif: "Songti SC", "Noto Serif CJK SC", serif;
+  display: grid;
+  grid-template-columns: minmax(280px, 34%) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(24px, 4vw, 64px);
+  width: min(1200px, 100% - 2 * var(--page-gutter, 24px));
+  margin: clamp(24px, 4vw, 64px) auto;
+}
+:scope .banner {
+  padding: 36px 24px;
+  border-radius: 120px 120px 16px 16px;
+  border: var(--folio-line);
+}
+:scope .banner-inner {
+  width: 100%;
+  flex-direction: column;
+  text-align: center;
+  align-items: center;
+  gap: 20px;
+}
+:scope .banner-portrait {
+  order: -1;
+  padding: 0;
+  max-width: 100%;
+}
+:scope .portrait-ring {
+  width: 128px;
+  border-radius: 50%;
+  box-shadow: none;
+}
+:scope .portrait-initial { font-size: 3.5rem }
+:scope .banner-copy { max-width: 100%; overflow-wrap: anywhere }
+:scope .banner-copy h1 {
+  font: 700 clamp(1.75rem, 3vw, 2.5rem)/1.35 var(--folio-serif);
+  margin: 14px auto;
+}
+:scope .banner-actions { justify-content: center; gap: 8px }
+:scope .banner-desc { font-size: 1rem }
+:scope .home-body { width: 100%; min-width: 0; padding: 0 }
+:scope .section-bar {
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--md-primary);
+  margin-bottom: 16px;
+}
+:scope .section-bar h2, :scope .card-title { font-family: var(--folio-serif) }
+:scope .card-grid { grid-template-columns: minmax(0, 1fr); gap: 16px }
+:scope .card-shell {
+  background: var(--md-surface-container-lowest);
+  border: var(--folio-line);
+  border-radius: 12px;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+:scope .card-shell:not(.over) { box-shadow: none }
+:scope .card-head {
+  margin: 0;
+  padding: 12px 18px;
+  border-bottom: var(--folio-line);
+  border-radius: 12px 12px 0 0;
+  background: var(--md-surface-container-low);
+}
+:scope .card-body { padding: 20px }
+:scope .card-title { font-size: 1.2rem }
+:scope .card-shell[data-card-type="posts"] .card-head {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+@media (max-width: 860px) {
+  :scope.home { grid-template-columns: minmax(0, 1fr); gap: 28px }
+  :scope .banner { padding: 22px 16px; border-radius: 24px }
+  :scope .banner-inner { gap: 14px }
+  :scope .portrait-ring { width: 88px }
+  :scope .portrait-initial { font-size: 2.5rem }
+  :scope .banner-actions { margin-top: 18px }
+  :scope .card-head { padding: 10px 12px; gap: 6px }
+  :scope .card-body { padding: 14px }
+}
