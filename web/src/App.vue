@@ -22,6 +22,7 @@ import { miniappShell, launchMiniapp, closeMiniapp } from '@/stores/miniapps'
 import { loadTheme } from '@/stores/theme'
 import { loadNotifications, resetNotifications } from '@/stores/notifications'
 import { usePageOwner } from '@/lib/scope'
+import { homeChromeHidden } from '@/lib/homeTheme'
 
 const route = useRoute()
 const router = useRouter()
@@ -29,9 +30,13 @@ const creditsOpen = ref(false)
 const footerPlugins = computed(() =>
   plugins.list.flatMap((p) => (p.footer || []).map((f) => ({ plugin: p, footer: f })))
 )
-const showChrome = computed(() => route.name !== 'setup' && route.name !== 'login')
+const showChrome = computed(() => route.name !== 'setup' && route.name !== 'login' && !homeChromeHidden.value)
 const showFab = computed(
-  () => auth.user && can('post') && (route.name === 'home' || route.name === 'blog' || route.name === 'user-home')
+  () =>
+    !homeChromeHidden.value &&
+    auth.user &&
+    can('post') &&
+    (route.name === 'home' || route.name === 'blog' || route.name === 'user-home')
 )
 // the user whose content/plugins the current page is scoped to ('' = site owner)
 const scopeOwner = usePageOwner()

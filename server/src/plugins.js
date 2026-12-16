@@ -268,6 +268,16 @@ export function pluginType(manifest) {
 }
 
 const HOME_FILES = { 'home.css': 256 * 1024, 'home.html': 512 * 1024, 'home.js': 1024 * 1024 }
+const HOME_CHROME_MODES = ['default', 'immersive']
+
+function homeThemeMeta(manifest) {
+  const raw = manifest?.homeTheme && typeof manifest.homeTheme === 'object' && !Array.isArray(manifest.homeTheme)
+    ? manifest.homeTheme
+    : {}
+  return {
+    chrome: HOME_CHROME_MODES.includes(raw.chrome) ? raw.chrome : 'default',
+  }
+}
 
 // The same file checks apply to ZIP inspection and reloads from disk after a restore.
 function readHomeTheme(read) {
@@ -327,6 +337,15 @@ function validatePluginType(manifest, zip, rootPrefix) {
     if (['app.js', 'ui.js', 'ui.ux'].some((name) => zip.getEntry(rootPrefix + name)) ||
         manifest.permissions?.length || manifest.api?.length || manifest.miniapp) {
       throw new Error('主屏幕主题使用 home.html、home.css 和 home.js，请移除普通插件入口、权限、API 和小程序声明')
+    }
+    if (manifest.homeTheme !== undefined) {
+      const ht = manifest.homeTheme
+      if (!ht || typeof ht !== 'object' || Array.isArray(ht)) {
+        throw new Error('plugin.json 的 homeTheme 必须是对象')
+      }
+      if (ht.chrome !== undefined && !HOME_CHROME_MODES.includes(ht.chrome)) {
+        throw new Error(`homeTheme.chrome 只能是 ${HOME_CHROME_MODES.join(' / ')}`)
+      }
     }
     return
   }
@@ -894,6 +913,7 @@ function loadPlugin(userId, id) {
         const path = join(dir, name)
         return existsSync(path) && { size: statSync(path).size, data: () => readFileSync(path) }
       })
+      Object.assign(homeTheme, homeThemeMeta(manifest))
       // A revision in the path also invalidates relative module imports on update.
       homeTheme.assetBase = `/api/plugins/home-theme/${userId}/${id}/${randomUUID()}/`
     } else {

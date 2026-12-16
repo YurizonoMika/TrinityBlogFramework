@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika)
 
+import { ref } from 'vue'
+
 export interface HomeTheme {
   id: string
   css: string
@@ -8,7 +10,11 @@ export interface HomeTheme {
   hasScript: boolean
   assetBase: string
   visitor: boolean
+  chrome?: 'default' | 'immersive'
+  options?: Record<string, any>
 }
+
+export const homeChromeHidden = ref(false)
 
 // Keep global definitions (e.g. @font-face, @keyframes) out of the document.
 function isLocalRule(rule: CSSRule): boolean {

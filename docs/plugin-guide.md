@@ -791,7 +791,7 @@ SDK 1.8.0 起，管理员可以为指定账户安装多个主屏幕主题。用�
 
 | 文件 | 用途 |
 |---|---|
-| `plugin.json` | 必需。声明 `"type": "home-theme"`、`id`、`name` 和 `"minSdkVersion": "1.8.0"` |
+| `plugin.json` | 必需。声明 `"type": "home-theme"`、`id`、`name` 和 `"minSdkVersion": "1.8.0"`；可选 `"homeTheme": { "chrome": "immersive" }` 隐藏主页顶栏与页脚 |
 | `home.html` | 可选的 HTML 片段，最大 512 KiB |
 | `home.css` | 可选的样式表，最大 256 KiB |
 | `home.js` | 可选的浏览器 ES 模块，最大 1 MiB，导出 `mount(ctx)` |
@@ -854,7 +854,10 @@ export function mount({ root, profile, signal }) {
 |---|---|
 | `root`、`host` | 当前 ShadowRoot 及宿主元素。仅有 JS 时可以直接在 `root` 内创建整页 |
 | `owner`、`profile`、`homepage`、`site` | 主页所属用户名、公开资料、个人横幅设置、站点公开配置 |
-| `cards`、`posts` | 按顺序排列的可见卡片和主页已加载的该用户公开文章。均为数据副本 |
+| `cards`、`posts`、`moments`、`miniapps` | 按顺序排列的可见卡片、公开文章、近期动态及可用小程序列表（均为数据副本） |
+| `canEdit`、`viewer`、`openEditMode()` | 当前访客是否有权编辑主页布局、当前登录用户资料、触发进入原生布局编辑器 |
+| `options`、`saveOptions(next)` | 当前用户保存的该主题配置对象，以及持久化保存配置的异步方法（需 `canEdit`） |
+| `launchMiniapp(id, data?)` | 直接全屏/卡片启动已启用的小程序（返回是否找到并启动） |
 | `asset('sources/文件名')` | 生成带账户与版本信息的包内资源 URL |
 | `navigate('/blog')` | 通过 Vue Router 进行站内导航 |
 | `signal` | 本次挂载的 AbortSignal，可用于 fetch 和事件监听 |

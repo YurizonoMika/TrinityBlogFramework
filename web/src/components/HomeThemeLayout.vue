@@ -5,8 +5,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import DOMPurify from 'dompurify'
-import type { Card, HomepageSettings, Post, PublicProfile, SiteSettings } from '@/lib/types'
+import type { Card, HomepageSettings, Moment, Post, PublicProfile, SiteSettings, User } from '@/lib/types'
 import type { HomeTheme } from '@/lib/homeTheme'
+import { api } from '@/lib/api'
+import { plugins } from '@/lib/plugins'
+import { launchMiniapp } from '@/stores/miniapps'
 import CardShell from './CardShell.vue'
 import HomeCardContent from './HomeCardContent.vue'
 import WelcomeBanner from './WelcomeBanner.vue'
@@ -19,8 +22,12 @@ const props = defineProps<{
   username: string
   cards: Card[]
   posts: Post[]
+  moments: Moment[]
+  canEdit: boolean
+  viewer: User | null
+  ownerId: number | null
 }>()
-const emit = defineEmits<{ failed: [] }>()
+const emit = defineEmits<{ failed: []; edit: [] }>()
 const router = useRouter()
 const host = ref<HTMLElement>()
 const slots = shallowRef(new Set<string>())
@@ -70,10 +77,43 @@ onMounted(async () => {
       if (signal.aborted) return
       if (typeof mod.mount !== 'function') throw new Error('home.js 需要导出 mount(ctx)')
       // Pass plain snapshots so theme edits never mutate Vue's model.
-      const data = JSON.parse(JSON.stringify({ profile, homepage, site, cards, posts }))
+      const miniapps = plugins.list.filter((p) => p.type === 'miniapp')
+      const data = JSON.parse(JSON.stringify({
+        profile,
+        homepage,
+        site,
+        cards,
+        posts,
+        moments: props.moments,
+        miniapps,
+        viewer: props.viewer,
+        options: theme.options || {},
+      }))
       const cleanup = await mod.mount({
-        ...data, root, host: host.value, asset, signal, owner: profile.username,
+        ...data,
+        root,
+        host: host.value,
+        asset,
+        signal,
+        owner: profile.username,
+        canEdit: props.canEdit,
         navigate: (path: string) => router.push(path),
+        openEditMode: () => emit('edit'),
+        launchMiniapp: (id: string, launchData?: Record<string, any>) => {
+          const target = plugins.list.find((p) => p.id === id && p.type === 'miniapp')
+          if (!target) return false
+          launchMiniapp(target, launchData)
+          return true
+        },
+        saveOptions: async (next: Record<string, any>) => {
+          if (!props.canEdit) return null
+          const qs = props.ownerId && props.viewer?.id !== props.ownerId ? `?userId=${props.ownerId}` : ''
+          const res = await api<{ options: Record<string, any> }>(`/settings/home-theme-options${qs}`, {
+            method: 'PUT',
+            body: { themeId: theme.id, options: next },
+          })
+          return res.options
+        },
       })
       if (typeof cleanup === 'function') {
         if (signal.aborted) cleanup()

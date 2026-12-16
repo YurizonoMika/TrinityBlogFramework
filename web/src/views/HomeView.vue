@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika) -->
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
@@ -11,7 +11,7 @@ import CardShell from '@/components/CardShell.vue'
 import HomeCardContent from '@/components/HomeCardContent.vue'
 import HomeThemeLayout from '@/components/HomeThemeLayout.vue'
 import { api } from '@/lib/api'
-import { mountHomeTheme, type HomeTheme } from '@/lib/homeTheme'
+import { homeChromeHidden, mountHomeTheme, type HomeTheme } from '@/lib/homeTheme'
 import { useDragSort } from '@/lib/useDragSort'
 import { auth, isAdmin } from '@/stores/auth'
 import { setPageTitle, site } from '@/stores/site'
@@ -22,6 +22,7 @@ import type {
   CardType,
   HomepageSettings,
   LinkItem,
+  Moment,
   Post,
   PublicProfile,
   SiteSettings,
@@ -31,6 +32,7 @@ const route = useRoute()
 const routeUsername = computed(() => (route.params.username as string) || '')
 const cards = ref<Card[]>([])
 const posts = ref<Post[]>([])
+const moments = ref<Moment[]>([])
 const loading = ref(true)
 const targetProfile = ref<PublicProfile | null>(null)
 const targetHomepage = ref<HomepageSettings | null>(null)
@@ -128,6 +130,14 @@ const { dragId, overId, dragstart, dragover, drop, reset } = useDragSort(
   }
 )
 
+watch([customTheme, editMode], ([theme, editing]) => {
+  homeChromeHidden.value = Boolean(theme?.chrome === 'immersive' && !editing)
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  homeChromeHidden.value = false
+})
+
 watch([routeUsername, () => auth.user?.id], async ([username, viewerId], _, onCleanup) => {
   let stale = false
   let unmount: (() => void) | undefined
@@ -144,12 +154,13 @@ watch([routeUsername, () => auth.user?.id], async ([username, viewerId], _, onCl
   editMode.value = false
   const target = username ? `&username=${encodeURIComponent(username)}` : ''
   const all = canEdit.value ? '&all=1' : ''
-  const [profile, grid, latest] = await Promise.allSettled([
+  const [profile, grid, latest, recentMoments] = await Promise.allSettled([
     api<{ site: SiteSettings; profile: PublicProfile | null; homepage: HomepageSettings; homeTheme?: HomeTheme | null }>(
       `/settings/public?includeHomeTheme=1${target}`
     ),
     api<{ cards: Card[] }>(`/cards${cardsQuery()}`),
-    api<{ posts: Post[] }>(`/posts?limit=6${all}${target}`),
+    api<{ posts: Post[] }>(`/posts?limit=12${all}${target}`),
+    api<{ moments: Moment[] }>(`/moments?limit=10${target}`),
   ])
   if (stale) return
   if (profile.status === 'fulfilled') {
@@ -171,6 +182,7 @@ watch([routeUsername, () => auth.user?.id], async ([username, viewerId], _, onCl
   cards.value = grid.status === 'fulfilled' ? grid.value.cards : []
   if (grid.status === 'rejected') notify('卡片加载失败', 'error')
   posts.value = latest.status === 'fulfilled' ? latest.value.posts : []
+  moments.value = recentMoments.status === 'fulfilled' ? recentMoments.value.moments : []
   const name = targetProfile.value?.display_name?.trim() || (targetProfile.value?.username ? `@${targetProfile.value.username}` : '')
   setPageTitle(name)
   loading.value = false
@@ -287,9 +299,14 @@ function toggleProvider(p: string) {
         :username="routeUsername"
         :cards="cards.filter(c => c.visible)"
         :posts="posts.filter(p => p.status === 'published' && p.author_id === targetId)"
+        :moments="moments"
+        :can-edit="canEdit"
+        :viewer="auth.user"
+        :owner-id="targetId"
+        @edit="editMode = true"
         @failed="themeFailed"
       />
-      <div v-if="canEdit" class="md-container layout-tools theme-edit">
+      <div v-if="canEdit && customTheme.chrome !== 'immersive'" class="md-container layout-tools theme-edit">
         <button class="btn btn-outlined btn-sm" @click="editMode = true">
           <AppIcon name="drag" :size="16" />编辑布局
         </button>

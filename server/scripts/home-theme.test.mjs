@@ -42,6 +42,30 @@ test('accepts CSS, HTML or browser modules and rejects ordinary plugin entrypoin
   broken.deleteFile('folio/home.html')
   broken.addFile('folio/home.js', Buffer.from('export function mount() {}'))
   assert.equal(inspectPlugin(broken.toBuffer()).hasHomeScript, true)
+
+  const immersive = new AdmZip(example)
+  immersive.updateFile(
+    'folio/plugin.json',
+    Buffer.from(JSON.stringify({
+      id: 'folio-home',
+      type: 'home-theme',
+      name: '纸页',
+      homeTheme: { chrome: 'immersive' },
+    }))
+  )
+  assert.equal(inspectPlugin(immersive.toBuffer()).type, 'home-theme')
+
+  const badChrome = new AdmZip(example)
+  badChrome.updateFile(
+    'folio/plugin.json',
+    Buffer.from(JSON.stringify({
+      id: 'folio-home',
+      type: 'home-theme',
+      name: '纸页',
+      homeTheme: { chrome: 'fullscreen' },
+    }))
+  )
+  assert.throws(() => inspectPlugin(badChrome.toBuffer()), /homeTheme\.chrome/)
 })
 
 test('selection, visibility, user isolation, reload, updates and fallback', async (t) => {
@@ -105,9 +129,15 @@ test('selection, visibility, user isolation, reload, updates and fallback', asyn
   assert.equal(theme.hasHomeScript, true)
   updatePluginState(user.id, theme.id, { enabled: true })
   await admin(save, 'PUT', { homeThemeId: theme.id })
+  await admin('settings/home-theme-options', 'PUT', {
+    themeId: theme.id,
+    options: { bg: 'teal', pattern: 'facets' },
+  })
   const active = (await admin(home)).homeTheme
   assert.match(active.html, /data-asset/)
   assert.equal(active.hasScript, true)
+  assert.equal(active.chrome, 'default')
+  assert.deepEqual(active.options, { bg: 'teal', pattern: 'facets' })
   const moduleUrl = new URL(active.assetBase + 'home.js', base)
   assert.equal((await fetch(moduleUrl)).status, 404)
   await member(moduleUrl.pathname.slice(5), 'GET', undefined, 404)

@@ -98,7 +98,10 @@ router.get('/public', (req, res) => {
   if (req.query.includeHomeTheme === '1') {
     const id = getUserSetting(user.id, 'homepage', {})?.homeThemeId
     res.set('Cache-Control', 'private, no-store')
-    data.homeTheme = getHomeTheme(user.id, id, sessionUser(req)?.id === user.id)
+    const theme = getHomeTheme(user.id, id, sessionUser(req)?.id === user.id)
+    data.homeTheme = theme
+      ? { ...theme, options: getUserSetting(user.id, 'home_theme_options', {})?.[id] || {} }
+      : null
   }
   res.json(data)
 })
@@ -139,6 +142,28 @@ router.put('/homepage', requireAuth, (req, res) => {
     description: description !== undefined ? String(description || '') : current.description || '',
   }
   res.json({ homepage: setUserSetting(target.id, 'homepage', next) })
+})
+
+// per-user saved options for an installed home-theme plugin
+router.put('/home-theme-options', requireAuth, (req, res) => {
+  const target = targetUser(req)
+  const { themeId, options } = req.body || {}
+  if (typeof themeId !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(themeId)) {
+    return res.status(400).json({ error: '无效的主屏幕主题 id' })
+  }
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    return res.status(400).json({ error: 'options 必须是 JSON 对象' })
+  }
+  const serialized = JSON.stringify(options)
+  if (Buffer.byteLength(serialized, 'utf8') > 16 * 1024) {
+    return res.status(400).json({ error: '主屏幕主题配置大小不能超过 16 KiB' })
+  }
+  const current = getUserSetting(target.id, 'home_theme_options', {})
+  const safeCurrent = current && typeof current === 'object' && !Array.isArray(current) ? current : {}
+  const parsed = JSON.parse(serialized)
+  const next = { ...safeCurrent, [themeId]: parsed }
+  setUserSetting(target.id, 'home_theme_options', next)
+  res.json({ options: parsed })
 })
 
 // server-level nxapi provider config (owner only)
