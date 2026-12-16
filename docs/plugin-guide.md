@@ -855,7 +855,7 @@ export function mount({ root, profile, signal }) {
 |---|---|
 | `root`、`host` | 当前 ShadowRoot 及宿主元素。仅有 JS 时可以直接在 `root` 内创建整页 |
 | `owner`、`profile`、`homepage`、`site` | 主页所属用户名、公开资料、个人横幅设置、站点公开配置 |
-| `cards`、`posts`、`moments`、`miniapps` | 按顺序排列的可见卡片、公开文章、近期动态及可用小程序列表（均为数据副本） |
+| `cards`、`posts`、`moments`、`miniapps`、`plugins` | 按顺序排列的可见卡片、公开文章、近期动态、可用小程序及已启用插件元信息（含 `pages` / `widgets` / `cardSources`） |
 | `canEdit`、`viewer`、`openEditMode()` | 当前访客是否有权编辑主页布局、当前登录用户资料、触发进入原生布局编辑器 |
 | `options`、`saveOptions(next)` | 当前用户保存的该主题配置对象，以及持久化保存配置的异步方法（需 `canEdit`） |
 | `launchMiniapp(id, data?)` | 直接全屏/卡片启动已启用的小程序（返回是否找到并启动） |

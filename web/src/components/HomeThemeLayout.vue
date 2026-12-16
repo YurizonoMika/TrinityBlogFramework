@@ -85,6 +85,7 @@ onMounted(async () => {
       if (typeof mod.mount !== 'function') throw new Error('home.js 需要导出 mount(ctx)')
       // Pass plain snapshots so theme edits never mutate Vue's model.
       const miniapps = plugins.list.filter((p) => p.type === 'miniapp')
+      const activePlugins = plugins.list.filter((p) => !p.type || p.type === 'plugin')
       const data = JSON.parse(JSON.stringify({
         profile,
         homepage,
@@ -93,6 +94,7 @@ onMounted(async () => {
         posts,
         moments: props.moments,
         miniapps,
+        plugins: activePlugins,
         viewer: props.viewer,
         options: theme.options || {},
       }))
