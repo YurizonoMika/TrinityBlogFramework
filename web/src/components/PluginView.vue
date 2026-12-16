@@ -2,10 +2,11 @@
 <!-- Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika) -->
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/lib/api'
 import { auth, isAdmin } from '@/stores/auth'
 import { theme } from '@/stores/theme'
+import { HOME_THEME_CARDS_CSS } from '@/lib/homeTheme'
 import { pushLocalNotification } from '@/stores/notifications'
 import { alertDialog, confirmDialog, promptDialog } from '@/stores/dialog'
 import type { RuntimePlugin } from '@/lib/types'
@@ -35,6 +36,7 @@ const props = defineProps<{
 
 const rootRef = ref<HTMLElement | null>(null)
 const hostRef = ref<HTMLElement | null>(null)
+const homeCardsCss = inject(HOME_THEME_CARDS_CSS, null)
 const loading = ref(true)
 const error = ref('')
 const resolvedData = ref<any>(null)
@@ -94,21 +96,22 @@ const FRAMEWORK_CSS = `
   h1,h2,h3 { margin: 0 0 .4em; line-height: 1.25; }
   p { margin: .5em 0; color: var(--md-on-surface-variant); }
   a { color: var(--md-primary); }
-  .card { background: var(--md-surface-container-low); border-radius: var(--md-shape-xl); padding: 18px; border: 1px solid color-mix(in srgb, var(--md-outline-variant) 50%, transparent); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 18px; border: none; border-radius: var(--md-shape-full); background: transparent; color: var(--md-primary); font-weight: 600; cursor: pointer; }
+  .card { background: var(--card-bg, var(--md-surface-container-low)); border-radius: var(--card-radius, var(--md-shape-xl)); padding: 18px; border: var(--card-border, 1px solid color-mix(in srgb, var(--md-outline-variant) 50%, transparent)); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 18px; border: none; border-radius: var(--btn-radius, var(--md-shape-full)); background: transparent; color: var(--md-primary); font-weight: 600; cursor: pointer; }
   .btn-filled { background: var(--md-primary); color: var(--md-on-primary); }
   .btn-tonal { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
   .btn-outlined { border: 1px solid var(--md-outline); }
   .btn-danger { background: var(--md-error-container); color: var(--md-on-error-container); }
   .btn-sm { min-height: 32px; padding: 0 12px; font-size: .82rem; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: .8rem; border: none; cursor: pointer; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--chip-radius, var(--md-shape-sm, 8px)); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: .8rem; border: none; cursor: pointer; }
   .chip.active { background: var(--md-primary); color: var(--md-on-primary); }
-  .badge { display: inline-flex; padding: 2px 8px; border-radius: var(--md-shape-full); font-size: .68rem; font-weight: 700; background: var(--md-secondary-container); color: var(--md-on-secondary-container); white-space: nowrap; }
+  .badge { display: inline-flex; padding: 2px 8px; border-radius: var(--badge-radius, var(--md-shape-full)); font-size: .68rem; font-weight: 700; background: var(--md-secondary-container); color: var(--md-on-secondary-container); white-space: nowrap; }
   input, select, textarea { font: inherit; color: inherit; }
-  code, pre { font-family: var(--md-font-mono, monospace); background: var(--md-surface-container-high); border-radius: 8px; }
+  img, video, canvas { max-width: 100%; }
+  code, pre { font-family: var(--md-font-mono, monospace); background: var(--md-surface-container-high); border-radius: var(--md-shape-sm, 8px); }
   code { padding: 2px 6px; }
   pre { padding: 12px; overflow: auto; }
-  .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-lg, 16px); background: var(--md-surface-container-low); }
+  .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--md-outline-variant); border-radius: var(--card-radius, var(--md-shape-lg, 16px)); background: var(--md-surface-container-low); }
   .table-wrap > table { width: max-content; min-width: 100%; margin: 0; border: none; border-radius: 0; }
   :where(table) { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
   :where(th, td) { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--md-outline-variant); vertical-align: middle; overflow-wrap: break-word; }
@@ -120,7 +123,7 @@ const FRAMEWORK_CSS = `
     table.table-cards, table.table-cards thead, table.table-cards tbody, table.table-cards tr, table.table-cards td { display: block; width: 100%; }
     table.table-cards thead { display: none; }
     table.table-cards tbody { display: flex; flex-direction: column; gap: 10px; }
-    table.table-cards tr { background: var(--md-surface-container-low); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-lg, 16px); padding: 12px 14px; }
+    table.table-cards tr { background: var(--md-surface-container-low); border: 1px solid var(--md-outline-variant); border-radius: var(--card-radius, var(--md-shape-lg, 16px)); padding: 12px 14px; }
     table.table-cards td { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed color-mix(in srgb, var(--md-outline-variant) 55%, transparent); text-align: right; }
     table.table-cards td:last-child { border-bottom: none; }
     table.table-cards td::before { content: attr(data-label); color: var(--md-on-surface-variant); font-size: 0.78rem; font-weight: 600; flex: none; text-align: left; }
@@ -133,6 +136,24 @@ const FRAMEWORK_CSS = `
 
 function unwrap(r: any) {
   return r && typeof r === 'object' && 'data' in r ? r.data : r
+}
+
+/** Adopt active home-theme widget adaptation stylesheet inside the plugin's shadow root. */
+function applyHomeCardsCss(host: HTMLElement, root: ShadowRoot) {
+  const css = homeCardsCss?.value || ''
+  if (css) {
+    host.setAttribute('data-in-home-theme', '1')
+    try {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(css)
+      root.adoptedStyleSheets = [sheet]
+    } catch {
+      root.adoptedStyleSheets = []
+    }
+  } else {
+    host.removeAttribute('data-in-home-theme')
+    root.adoptedStyleSheets = []
+  }
 }
 
 /** Link the active theme stylesheet into a plugin's shadow root. */
@@ -309,6 +330,7 @@ async function load() {
         const base = root.querySelector('style')
         if (base) base.textContent = FRAMEWORK_CSS
         applyShadowTheme(root)
+        applyHomeCardsCss(host, root)
         if (props.plugin.hasJs) {
           try {
             const mod = await import(
@@ -366,12 +388,20 @@ watch(
     if (started.value) load()
   }
 )
-// keep the plugin's shadow DOM in sync when the active theme changes
+// keep the plugin's shadow DOM in sync when the active theme or home-theme changes
 watch(
   () => `${theme.id}:${theme.cssUrl}`,
   () => {
     const root = hostRef.value?.shadowRoot
     if (root) applyShadowTheme(root)
+  }
+)
+watch(
+  () => homeCardsCss?.value || '',
+  () => {
+    const host = hostRef.value
+    const root = host?.shadowRoot
+    if (host && root) applyHomeCardsCss(host, root)
   }
 )
 </script>
@@ -392,7 +422,7 @@ watch(
       <button class="btn btn-outlined btn-sm" @click="load">重试</button>
     </div>
     <template v-else>
-      <div v-if="plugin.hasUi || plugin.hasJs" ref="hostRef" class="plugin-ui" />
+      <div v-if="plugin.hasUi || plugin.hasJs" ref="hostRef" class="plugin-ui" :class="{ 'plugin-ui-widget': kind === 'widget' }" />
       <div v-else class="plugin-default card">
         <h3 class="plugin-default-title">{{ title || plugin.name }}</h3>
         <pre v-if="resolvedData">{{ JSON.stringify(resolvedData, null, 2) }}</pre>
@@ -413,6 +443,9 @@ watch(
 .plugin-view-full > .plugin-ui {
   flex: 1;
   min-height: 0;
+}
+.plugin-ui-widget {
+  container-type: inline-size;
 }
 .plugin-default-title {
   font-size: 1.05rem;

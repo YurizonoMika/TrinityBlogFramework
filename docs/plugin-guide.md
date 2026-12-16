@@ -795,6 +795,7 @@ SDK 1.8.0 起，管理员可以为指定账户安装多个主屏幕主题。用�
 | `home.html` | 可选的 HTML 片段，最大 512 KiB |
 | `home.css` | 可选的样式表，最大 256 KiB |
 | `home.js` | 可选的浏览器 ES 模块，最大 1 MiB，导出 `mount(ctx)` |
+| `cards.css` | 可选的组件适配样式表，最大 128 KiB。自动注入主屏幕内各内置卡片与插件小组件（含插件 Shadow DOM，支持 `@container` 与 `:host([data-in-home-theme])`） |
 | `sources/` | 图片、字体、可从 `home.js` 相对导入的 JS 模块等资源 |
 
 三个 `home.*` 文件至少提供一个，使用 UTF-8 编码。主屏幕主题使用自己的入口，无需 `app.js`、`ui.js` 或 `ui.ux`，不提供服务端权限与 API 注册。

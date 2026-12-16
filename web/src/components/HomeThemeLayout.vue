@@ -2,11 +2,11 @@
 <!-- Copyright (C) 2026 YurizonoMika (https://github.com/YurizonoMika) -->
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import DOMPurify from 'dompurify'
 import type { Card, HomepageSettings, Moment, Post, PublicProfile, SiteSettings, User } from '@/lib/types'
-import type { HomeTheme } from '@/lib/homeTheme'
+import { HOME_THEME_CARDS_CSS, mountHomeCardsCss, type HomeTheme } from '@/lib/homeTheme'
 import { api } from '@/lib/api'
 import { plugins } from '@/lib/plugins'
 import { launchMiniapp } from '@/stores/miniapps'
@@ -41,17 +41,24 @@ const targets = computed(() => props.cards.map((card) => {
 const controller = new AbortController()
 const { signal } = controller
 let dispose: (() => void) | undefined
+let disposeCardsCss: (() => void) | undefined
 let observer: MutationObserver | undefined
+
+provide(HOME_THEME_CARDS_CSS, computed(() => props.theme.cardsCss || ''))
 
 onBeforeUnmount(() => {
   observer?.disconnect()
   controller.abort()
+  try { disposeCardsCss?.() } catch { /* noop */ }
   try { dispose?.() } catch (err) { console.warn('主屏幕主题清理失败', err) }
 })
 
 onMounted(async () => {
   const { theme, profile, homepage, site, cards, posts } = props
   try {
+    if (theme.cardsCss) {
+      disposeCardsCss = mountHomeCardsCss(theme.id, theme.cardsCss)
+    }
     const root = host.value!.attachShadow({ mode: 'open' })
     const base = new URL(theme.assetBase, location.origin)
     const asset = (path: string) => {
@@ -139,7 +146,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div ref="host" class="home-theme-host">
+  <div ref="host" class="home-theme-host" :data-home-theme="theme.id">
     <WelcomeBanner v-if="slots.has('banner')" slot="banner" :profile="profile" :homepage="homepage" :username="username" />
     <template v-for="{ card, name, bare } in targets" :key="card.id">
       <div v-if="bare" :slot="name" :data-card-type="card.type">

@@ -267,7 +267,7 @@ export function pluginType(manifest) {
   return ['miniapp', 'home-theme'].includes(manifest.type) ? manifest.type : 'plugin'
 }
 
-const HOME_FILES = { 'home.css': 256 * 1024, 'home.html': 512 * 1024, 'home.js': 1024 * 1024 }
+const HOME_FILES = { 'home.css': 256 * 1024, 'home.html': 512 * 1024, 'home.js': 1024 * 1024, 'cards.css': 128 * 1024 }
 const HOME_CHROME_MODES = ['default', 'immersive']
 
 function homeThemeMeta(manifest) {
@@ -290,8 +290,15 @@ function readHomeTheme(read) {
     if (bytes.length > max || !bytes.toString('utf8').trim()) throw new Error(`${name} 为空或超出大小限制`)
     files[name] = bytes.toString('utf8')
   }
-  if (!Object.keys(files).length) throw new Error('主屏幕主题需要 home.css、home.html 或 home.js')
-  return { css: files['home.css'] || '', html: files['home.html'] || '', hasScript: !!files['home.js'] }
+  if (!files['home.css'] && !files['home.html'] && !files['home.js']) {
+    throw new Error('主屏幕主题需要 home.css、home.html 或 home.js')
+  }
+  return {
+    css: files['home.css'] || '',
+    html: files['home.html'] || '',
+    hasScript: !!files['home.js'],
+    cardsCss: files['cards.css'] || '',
+  }
 }
 
 /** Resolve the selected plugin in the page owner's runtime, never the viewer's. */

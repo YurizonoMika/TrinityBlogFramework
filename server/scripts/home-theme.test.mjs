@@ -125,6 +125,7 @@ test('selection, visibility, user isolation, reload, updates and fallback', asyn
 
   const interactive = new AdmZip()
   interactive.addLocalFolder(fileURLToPath(new URL('../../docs/interactive-home', import.meta.url)))
+  interactive.addFile('cards.css', Buffer.from(':host([data-in-home-theme]) * { border-radius: 0 !important; }'))
   const theme = importPlugin(user.id, interactive.toBuffer())
   assert.equal(theme.hasHomeScript, true)
   updatePluginState(user.id, theme.id, { enabled: true })
@@ -137,6 +138,7 @@ test('selection, visibility, user isolation, reload, updates and fallback', asyn
   assert.match(active.html, /data-asset/)
   assert.equal(active.hasScript, true)
   assert.equal(active.chrome, 'default')
+  assert.match(active.cardsCss, /border-radius: 0/)
   assert.deepEqual(active.options, { bg: 'teal', pattern: 'facets' })
   const moduleUrl = new URL(active.assetBase + 'home.js', base)
   assert.equal((await fetch(moduleUrl)).status, 404)
